@@ -45,7 +45,8 @@ export function getNameAndExtension(fileName: string): { baseName: string; exten
  */
 export function getRenamedPath(oldPath: string, newName: string): string {
   const separator = oldPath.includes("\\") ? "\\" : "/";
-  const parts = oldPath.split(separator);
+  const trimmed = oldPath.replace(/[/\\]+$/, "");
+  const parts = trimmed.split(separator);
   parts.pop(); // Remove old file name
   return [...parts, newName].join(separator);
 }

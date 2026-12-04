@@ -398,11 +398,11 @@ export function ImageViewer({
           }}
         >
           {spreadImages.length > 0 ? (
-            spreadImages.map((img, idx) => {
+            spreadImages.map((img) => {
               if (!img) return null;
               return (
                 <ViewerImageItem
-                  key={`${img.path}-${idx}`}
+                  key={img.path}
                   image={img}
                   readingDirection={readingDirection}
                   isMagnifierActive={magnifier.isMagnifierActive}
@@ -416,7 +416,12 @@ export function ImageViewer({
               );
             })
           ) : (
-            <div className="viewer-image-error" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="viewer-image-error"
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
               <div className="error-icon">🖼️</div>
               <div className="error-text">表示できる画像がありません</div>
               <button className="error-retry-btn" onClick={onClose}>

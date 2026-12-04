@@ -115,7 +115,7 @@ export function clearThumbnailCacheListeners(): void {
  */
 export function extractUncachedImagePaths(
   entries: EntryItem[],
-  isMemoryCached: (path: string) => boolean = (p) => Boolean(getCachedThumbnailPath(p))
+  isMemoryCached: (path: string) => boolean = (p) => getCachedThumbnailPath(p) !== undefined
 ): string[] {
   return entries
     .filter((e) => !e.is_dir && !e.thumbnail_path && !isMemoryCached(e.path))

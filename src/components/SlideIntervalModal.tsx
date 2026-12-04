@@ -15,7 +15,8 @@ export function SlideIntervalModal() {
   useEffect(() => {
     if (isIntervalDialogOpen) {
       setValue(slideInterval.toString());
-      setTimeout(() => inputRef.current?.focus(), 50);
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
     }
   }, [isIntervalDialogOpen, slideInterval]);
 
@@ -26,7 +27,8 @@ export function SlideIntervalModal() {
   const handleOk = () => {
     const num = parseFloat(value);
     if (!isNaN(num)) {
-      updateSlideInterval(num);
+      const clamped = Math.min(99.9, Math.max(0.1, num));
+      updateSlideInterval(clamped);
     }
     onClose();
   };

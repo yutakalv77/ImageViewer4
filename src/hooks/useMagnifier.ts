@@ -183,6 +183,13 @@ export function useMagnifier(
   const lastMoveCoordsRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   useEffect(() => {
+    if (!isMagnifierActive && moveRafRef.current !== null) {
+      cancelAnimationFrame(moveRafRef.current);
+      moveRafRef.current = null;
+    }
+  }, [isMagnifierActive]);
+
+  useEffect(() => {
     return () => {
       if (moveRafRef.current !== null) {
         cancelAnimationFrame(moveRafRef.current);
