@@ -66,6 +66,7 @@ export function useBadgeFade({
   useEffect(() => {
     if (!enabled) {
       clearTimers();
+      setIsHovered(false);
       setFadeState("hidden");
       return;
     }
