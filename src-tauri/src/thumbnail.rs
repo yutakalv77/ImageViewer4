@@ -891,11 +891,11 @@ pub fn bgra_to_rgb_image(width: u32, height: u32, raw_pixels: &[u8]) -> Result<i
         let a = chunk[3];
 
         if has_alpha {
-            let alpha = a as u32;
-            let inv_alpha = 255 - alpha;
-            let blended_r = ((r as u32 * alpha + 255 * inv_alpha) / 255) as u8;
-            let blended_g = ((g as u32 * alpha + 255 * inv_alpha) / 255) as u8;
-            let blended_b = ((b as u32 * alpha + 255 * inv_alpha) / 255) as u8;
+            // Windows Shell / WIC 32bpp DIBs use premultiplied alpha: out = src + (255 - alpha)
+            let inv_alpha = 255u16 - a as u16;
+            let blended_r = (r as u16 + inv_alpha).min(255) as u8;
+            let blended_g = (g as u16 + inv_alpha).min(255) as u8;
+            let blended_b = (b as u16 + inv_alpha).min(255) as u8;
             rgb_pixels.push(blended_r);
             rgb_pixels.push(blended_g);
             rgb_pixels.push(blended_b);
@@ -947,17 +947,10 @@ pub fn extract_shell_thumbnail(
     };
 
     let mut raw_hbitmap: HBITMAP = std::ptr::null_mut();
-    // Try SIIGBF_BIGGERSIZEOK | SIIGBF_THUMBNAILONLY (0x1 | 0x8 = 0x9) first
-    let mut hr_get = unsafe {
+    // Use SIIGBF_BIGGERSIZEOK | SIIGBF_THUMBNAILONLY (0x1 | 0x8 = 0x9) so Shell never returns a generic file icon
+    let hr_get = unsafe {
         ((*(*factory_guard.0).lpVtbl).GetImage)(factory_ptr, size, 0x9, &mut raw_hbitmap)
     };
-
-    // If thumbnail-only flag failed, try SIIGBF_BIGGERSIZEOK (0x1)
-    if hr_get != S_OK || raw_hbitmap.is_null() {
-        hr_get = unsafe {
-            ((*(*factory_guard.0).lpVtbl).GetImage)(factory_ptr, size, 0x1, &mut raw_hbitmap)
-        };
-    }
 
     if hr_get != S_OK || raw_hbitmap.is_null() {
         return Err(format!("IShellItemImageFactory::GetImage failed with hr=0x{:08x}", hr_get as u32));

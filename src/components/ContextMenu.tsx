@@ -58,21 +58,26 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
     const handleWheel = () => onCloseRef.current();
     const handleBlur = () => onCloseRef.current();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
+        onCloseRef.current();
+      }
     };
 
     window.addEventListener("mousedown", handleClickOutside, true);
     window.addEventListener("scroll", handleScroll, true);
     window.addEventListener("wheel", handleWheel, true);
     window.addEventListener("blur", handleBlur);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
 
     return () => {
       window.removeEventListener("mousedown", handleClickOutside, true);
       window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("wheel", handleWheel, true);
       window.removeEventListener("blur", handleBlur);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
     };
   }, []);
 
