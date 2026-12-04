@@ -170,29 +170,39 @@ fn count_unique_colors(img: &image::DynamicImage) -> usize {
 }
 
 fn get_image_order_in_folder(path: &Path) -> String {
-    if let (Some(parent), Some(full_path_str)) = (path.parent(), path.to_str()) {
-        if let Ok(entries) = fs::read_dir(parent) {
-            let mut all_images: Vec<String> = entries.flatten()
-                .filter(|e| {
-                    let p = e.path();
-                    e.file_type().map(|ft| ft.is_file()).unwrap_or_else(|_| p.is_file()) && is_image(&p)
-                })
-                .map(|e| e.path().to_string_lossy().to_string())
-                .collect();
+    let (Some(parent), Some(full_path_str)) = (path.parent(), path.to_str()) else {
+        return "0 / 0".to_string();
+    };
+    let Ok(entries) = fs::read_dir(parent) else {
+        return "0 / 0".to_string();
+    };
 
-            all_images.sort_by_cached_key(|s| s.to_lowercase());
+    let target_lower = full_path_str.to_lowercase();
+    let mut total: usize = 0;
+    let mut less_than_target: usize = 0;
+    let mut found = false;
 
-            let pos = all_images
-                .iter()
-                .position(|x| x == full_path_str)
-                .or_else(|| all_images.iter().position(|x| x.eq_ignore_ascii_case(full_path_str)));
-
-            if let Some(pos) = pos {
-                return format!("{} / {}", pos + 1, all_images.len());
-            }
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let is_file = entry.file_type().map(|ft| ft.is_file()).unwrap_or_else(|_| p.is_file());
+        if !is_file || !is_image(&p) {
+            continue;
+        }
+        total += 1;
+        let cand = p.to_string_lossy();
+        let cand_lower = cand.to_lowercase();
+        if !found && (cand == full_path_str || cand.eq_ignore_ascii_case(full_path_str)) {
+            found = true;
+        } else if cand_lower < target_lower {
+            less_than_target += 1;
         }
     }
-    "0 / 0".to_string()
+
+    if found {
+        format!("{} / {}", less_than_target + 1, total)
+    } else {
+        "0 / 0".to_string()
+    }
 }
 
 fn format_label_from_reader(format_type: Option<image::ImageFormat>, path: &Path) -> String {
@@ -435,9 +445,8 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
 
-            let (size, modified, created) = get_entry_metadata(&entry);
-
             if is_dir {
+                let (size, modified, created) = get_entry_metadata(&entry);
                 let thumbnail_path = cache_dir.as_deref()
                     .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, &entry_path, modified))
                     .map(|p| p.to_string_lossy().to_string());
@@ -453,6 +462,7 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                     created,
                 });
             } else if zip_handler::is_zip_file(&entry_path) {
+                let (size, modified, created) = get_entry_metadata(&entry);
                 let thumbnail_path = cache_dir.as_deref()
                     .and_then(|cdir| thumbnail::get_cached_thumbnail_path(cdir, &entry_path, modified, size, thumbnail::DEFAULT_THUMBNAIL_MAX_SIZE))
                     .map(|p| p.to_string_lossy().to_string());
@@ -468,6 +478,7 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                     created,
                 });
             } else if is_image(&entry_path) {
+                let (size, modified, created) = get_entry_metadata(&entry);
                 let is_svg = entry_path
                     .extension()
                     .and_then(|e| e.to_str())
