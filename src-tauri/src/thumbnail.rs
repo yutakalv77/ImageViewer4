@@ -273,7 +273,10 @@ pub fn blend_rgba_to_rgb(r: u8, g: u8, b: u8, a: u8) -> (u8, u8, u8) {
 
 /// Composites an RGBA byte slice over a pure white background and returns an RgbImage.
 pub fn rgba_to_rgb_with_white_bg(width: u32, height: u32, raw_rgba: &[u8]) -> Result<image::RgbImage, String> {
-    let expected_len = (width as usize) * (height as usize) * 4;
+    let expected_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| format!("RGBA image dimensions overflow buffer size: {}x{}", width, height))?;
     if raw_rgba.len() < expected_len {
         return Err("RGBA buffer length mismatch".to_string());
     }
@@ -493,11 +496,10 @@ pub fn extract_exif_thumbnail_from_bytes(data: &[u8]) -> Option<&[u8]> {
 /// Fast-path extraction of embedded EXIF JPEG thumbnail directly from file.
 pub fn try_extract_exif_thumbnail(source_path: &Path, target_cache_path: &Path) -> Option<PathBuf> {
     use std::io::Read;
-    let mut file = fs::File::open(source_path).ok()?;
-    // Read up to 256KB to cover standard Exif APP1 segment
-    let mut buffer = vec![0u8; 256 * 1024];
-    let n = file.read(&mut buffer).ok()?;
-    buffer.truncate(n);
+    let file = fs::File::open(source_path).ok()?;
+    // Read up to 256KB to cover standard Exif APP1 segment (handles short reads cleanly)
+    let mut buffer = Vec::with_capacity(64 * 1024);
+    file.take(256 * 1024).read_to_end(&mut buffer).ok()?;
 
     let thumb_bytes = extract_exif_thumbnail_from_bytes(&buffer)?;
     save_raw_thumbnail(thumb_bytes, target_cache_path).ok()

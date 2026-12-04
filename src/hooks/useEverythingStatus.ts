@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
@@ -19,15 +19,27 @@ export interface UseEverythingStatusReturn {
 export function useEverythingStatus(options: UseEverythingStatusOptions = {}): UseEverythingStatusReturn {
   const { pollingIntervalMs = 5000, initialCheck = true } = options;
   const [isRunning, setIsRunning] = useState<boolean | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const checkStatus = useCallback(async (): Promise<boolean> => {
     try {
       const status: boolean = await invoke("check_everything_running");
-      setIsRunning(status);
+      if (isMountedRef.current) {
+        setIsRunning(status);
+      }
       return status;
     } catch (e) {
       console.error("Failed to check Everything status:", e);
-      setIsRunning(false);
+      if (isMountedRef.current) {
+        setIsRunning(false);
+      }
       return false;
     }
   }, []);

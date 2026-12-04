@@ -359,15 +359,18 @@ pub fn list_zip_entries(
             }
         }
 
-        // Filter for items inside the requested sub_dir
-        if !prefix.is_empty() && !entry_name.starts_with(&prefix) {
-            continue;
-        }
-
+        // Filter for items inside the requested sub_dir (case-insensitive fallback)
         let rel_name = if prefix.is_empty() {
             entry_name
-        } else {
+        } else if let Some(rest) = entry_name.strip_prefix(&prefix) {
+            rest
+        } else if entry_name.len() >= prefix.len()
+            && entry_name.is_char_boundary(prefix.len())
+            && entry_name[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        {
             &entry_name[prefix.len()..]
+        } else {
+            continue;
         };
 
         if rel_name.is_empty() {

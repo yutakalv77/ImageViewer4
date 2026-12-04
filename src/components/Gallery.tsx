@@ -107,18 +107,23 @@ export const Gallery = React.memo(function Gallery({
 
   const [contextMenu, setContextMenu] = useState<{ x: number, y: number, entry: EntryItem, index: number } | null>(null);
 
+  const lastScrollTopRef = useRef(0);
+
   // Save scroll position on user scroll
   const handleScroll = useCallback(() => {
     if (isRestoringRef.current) return;
     if (!mainContentRef.current || !currentPath || !onSaveScrollPosition) return;
-    onSaveScrollPosition(currentPath, mainContentRef.current.scrollTop);
+    const top = mainContentRef.current.scrollTop;
+    lastScrollTopRef.current = top;
+    onSaveScrollPosition(currentPath, top);
   }, [currentPath, onSaveScrollPosition]);
 
   // Save scroll position when currentPath changes or unmounts
   useEffect(() => {
+    lastScrollTopRef.current = mainContentRef.current?.scrollTop ?? 0;
     return () => {
-      if (mainContentRef.current && currentPath && !isRestoringRef.current && onSaveScrollPosition) {
-        onSaveScrollPosition(currentPath, mainContentRef.current.scrollTop);
+      if (currentPath && !isRestoringRef.current && onSaveScrollPosition) {
+        onSaveScrollPosition(currentPath, lastScrollTopRef.current);
       }
     };
   }, [currentPath, onSaveScrollPosition]);
