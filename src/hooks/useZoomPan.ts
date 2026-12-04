@@ -74,6 +74,11 @@ export function useZoomPan({
 
   const isZoomed = useMemo(() => scale > 1.01, [scale]);
 
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  const offsetRef = useRef(offset);
+  offsetRef.current = offset;
+
   const resetZoom = useCallback(() => {
     setScale(FIT_ZOOM_SCALE);
     setOffset({ x: 0, y: 0 });
@@ -85,18 +90,18 @@ export function useZoomPan({
   const zoomIn = useCallback(() => {
     if (!enabled) return;
     const containerSize = getContainerSize();
-    const result = calculateStepZoom(scale, offset, containerSize, "in");
+    const result = calculateStepZoom(scaleRef.current, offsetRef.current, containerSize, "in");
     setScale(result.scale);
     setOffset(result.offset);
-  }, [enabled, scale, offset, getContainerSize]);
+  }, [enabled, getContainerSize]);
 
   const zoomOut = useCallback(() => {
     if (!enabled) return;
     const containerSize = getContainerSize();
-    const result = calculateStepZoom(scale, offset, containerSize, "out");
+    const result = calculateStepZoom(scaleRef.current, offsetRef.current, containerSize, "out");
     setScale(result.scale);
     setOffset(result.offset);
-  }, [enabled, scale, offset, getContainerSize]);
+  }, [enabled, getContainerSize]);
 
   const getActualScale = useCallback(
     (targetImgEl?: HTMLImageElement | null): number => {
@@ -125,7 +130,7 @@ export function useZoomPan({
 
       if (centerPos) {
         const newOffset = clampOffset(
-          calculateZoomOffset(scale, targetScale, offset, centerPos),
+          calculateZoomOffset(scaleRef.current, targetScale, offsetRef.current, centerPos),
           targetScale,
           containerSize
         );
@@ -136,19 +141,19 @@ export function useZoomPan({
         setOffset({ x: 0, y: 0 });
       }
     },
-    [enabled, containerRef, getActualScale, getContainerSize, scale, offset]
+    [enabled, containerRef, getActualScale, getContainerSize]
   );
 
   const toggleActualSize = useCallback(
     (centerPos?: Point, targetImgEl?: HTMLImageElement | null) => {
       if (!enabled) return;
-      if (scale > 1.05) {
+      if (scaleRef.current > 1.05) {
         resetZoom();
       } else {
         setActualSize(centerPos, targetImgEl);
       }
     },
-    [enabled, scale, resetZoom, setActualSize]
+    [enabled, resetZoom, setActualSize]
   );
 
   // Wheel zoom with Ctrl key
@@ -222,13 +227,51 @@ export function useZoomPan({
   );
 
   const handleMouseUp = useCallback(
-    (_e: React.MouseEvent<HTMLDivElement>) => {
+    (_e?: React.MouseEvent<HTMLDivElement> | MouseEvent) => {
       if (isDragging) {
         setIsDragging(false);
       }
     },
     [isDragging]
   );
+
+  // Track pointer movement and release on window while dragging so leaving the window/header doesn't stick
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleWindowMouseMove = (e: MouseEvent) => {
+      const currentPos = { x: e.clientX, y: e.clientY };
+      if (!hasDraggedRef.current && isDragThresholdExceeded(dragStartRef.current, currentPos)) {
+        hasDraggedRef.current = true;
+        setHasDragged(true);
+      }
+
+      const dx = currentPos.x - dragStartRef.current.x;
+      const dy = currentPos.y - dragStartRef.current.y;
+
+      const rawOffset: Point = {
+        x: initialOffsetRef.current.x + dx,
+        y: initialOffsetRef.current.y + dy,
+      };
+
+      const containerSize = getContainerSize();
+      const clamped = clampOffset(rawOffset, scaleRef.current, containerSize);
+      setOffset(clamped);
+    };
+
+    const handleWindowMouseUp = () => {
+      setIsDragging(false);
+    };
+
+    window.addEventListener("mousemove", handleWindowMouseMove);
+    window.addEventListener("mouseup", handleWindowMouseUp);
+    window.addEventListener("blur", handleWindowMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleWindowMouseMove);
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+      window.removeEventListener("blur", handleWindowMouseUp);
+    };
+  }, [isDragging, getContainerSize]);
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {

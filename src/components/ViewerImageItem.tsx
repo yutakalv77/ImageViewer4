@@ -14,6 +14,7 @@ interface ViewerImageItemProps {
   isMagnifierActive?: boolean;
   isZoomed?: boolean;
   transform?: ImageTransform;
+  sharedClickTimerRef?: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
   onNext: () => void;
   onPrev: () => void;
   onDoubleClick?: (e: React.MouseEvent<HTMLImageElement>) => void;
@@ -29,6 +30,7 @@ export function ViewerImageItem({
   isMagnifierActive = false,
   isZoomed = false,
   transform,
+  sharedClickTimerRef,
   onNext,
   onPrev,
   onDoubleClick,
@@ -40,7 +42,8 @@ export function ViewerImageItem({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [fitScale, setFitScale] = useState(1);
-  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickTimerRef = sharedClickTimerRef ?? localClickTimerRef;
 
   // 画像パスが変わったら失敗フラグと保留中のクリックタイマーをリセット
   useEffect(() => {

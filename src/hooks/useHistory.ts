@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { readTextFile, writeTextFile, exists, mkdir } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
 import { HistoryEntry } from "../types";
@@ -6,50 +6,27 @@ import { HistoryEntry } from "../types";
 export function useHistory(storagePath: string, retentionDays: number) {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const loadedStoragePathRef = useRef<string | null>(null);
+  const skipNextSaveRef = useRef(false);
 
-  const getHistoryFilePath = useCallback(async () => {
-    if (!storagePath) return null;
-    return await join(storagePath, "history.json");
-  }, [storagePath]);
+  const getHistoryFilePath = useCallback(async (targetStoragePath: string) => {
+    if (!targetStoragePath) return null;
+    return await join(targetStoragePath, "history.json");
+  }, []);
 
-  const loadHistory = useCallback(async () => {
-    const filePath = await getHistoryFilePath();
-    if (!filePath) return;
-
-    try {
-      if (await exists(filePath)) {
-        const content = await readTextFile(filePath);
-        const data: HistoryEntry[] = JSON.parse(content);
-        
-        // Prune old entries
-        const now = Date.now();
-        const pruned = data.filter(entry => {
-          const diffDays = (now - entry.lastVisited) / (1000 * 60 * 60 * 24);
-          return diffDays <= retentionDays;
-        });
-
-        setHistory(pruned);
-      }
-    } catch (e) {
-      console.error("Failed to load history:", e);
-    } finally {
-      setIsLoaded(true);
-    }
-  }, [getHistoryFilePath, retentionDays]);
-
-  const saveHistory = useCallback(async (newHistory: HistoryEntry[]) => {
-    const filePath = await getHistoryFilePath();
-    if (!filePath || !storagePath) return;
+  const saveHistory = useCallback(async (newHistory: HistoryEntry[], targetStoragePath: string) => {
+    const filePath = await getHistoryFilePath(targetStoragePath);
+    if (!filePath || !targetStoragePath) return;
 
     try {
-      if (!(await exists(storagePath))) {
-        await mkdir(storagePath, { recursive: true });
+      if (!(await exists(targetStoragePath))) {
+        await mkdir(targetStoragePath, { recursive: true });
       }
       await writeTextFile(filePath, JSON.stringify(newHistory, null, 2));
     } catch (e) {
       console.error("Failed to save history:", e);
     }
-  }, [getHistoryFilePath, storagePath]);
+  }, [getHistoryFilePath]);
 
   const recordHistory = useCallback((path: string) => {
     if (retentionDays === 0) return;
@@ -63,16 +40,64 @@ export function useHistory(storagePath: string, retentionDays: number) {
   }, [retentionDays]);
 
   useEffect(() => {
-    if (isLoaded) {
-      saveHistory(history);
+    if (!storagePath) {
+      loadedStoragePathRef.current = null;
+      setIsLoaded(false);
+      return;
     }
-  }, [history, isLoaded, saveHistory]);
+
+    let cancelled = false;
+    loadedStoragePathRef.current = null;
+    setIsLoaded(false);
+
+    const load = async () => {
+      const filePath = await getHistoryFilePath(storagePath);
+      if (!filePath || cancelled) return;
+
+      try {
+        if (await exists(filePath)) {
+          const content = await readTextFile(filePath);
+          if (cancelled) return;
+          const data: HistoryEntry[] = JSON.parse(content);
+
+          const now = Date.now();
+          const pruned = data.filter(entry => {
+            const diffDays = (now - entry.lastVisited) / (1000 * 60 * 60 * 24);
+            return diffDays <= retentionDays;
+          });
+
+          skipNextSaveRef.current = true;
+          setHistory(pruned);
+        } else if (!cancelled) {
+          skipNextSaveRef.current = true;
+          setHistory([]);
+        }
+      } catch (e) {
+        console.error("Failed to load history:", e);
+      } finally {
+        if (!cancelled) {
+          loadedStoragePathRef.current = storagePath;
+          setIsLoaded(true);
+        }
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [storagePath, retentionDays, getHistoryFilePath]);
 
   useEffect(() => {
-    if (storagePath) {
-      loadHistory();
+    if (!isLoaded || loadedStoragePathRef.current !== storagePath) {
+      return;
     }
-  }, [storagePath, loadHistory]);
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    saveHistory(history, storagePath);
+  }, [history, isLoaded, storagePath, saveHistory]);
 
   return {
     history,

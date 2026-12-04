@@ -121,12 +121,17 @@ describe("useViewerShortcuts and processViewerKeyDown", () => {
     // ズーム中
     actions.magnifier.isMagnifierActive = false;
     actions.zoomPan.isZoomed = true;
-    processViewerKeyDown(createFakeEvent({ key: "Escape" }), {
-      readingDirection: "ltr",
-      canRename: true,
-      canDelete: true,
-      actions,
-    });
+    const stopImmediatePropagation = vi.fn();
+    processViewerKeyDown(
+      createFakeEvent({ key: "Escape", stopImmediatePropagation } as unknown as Partial<KeyboardEvent>),
+      {
+        readingDirection: "ltr",
+        canRename: true,
+        canDelete: true,
+        actions,
+      }
+    );
+    expect(stopImmediatePropagation).toHaveBeenCalledTimes(1);
     expect(actions.zoomPan.resetZoom).toHaveBeenCalledTimes(1);
     expect(actions.onClose).not.toHaveBeenCalled();
 

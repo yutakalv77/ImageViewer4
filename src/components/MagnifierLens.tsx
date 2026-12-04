@@ -76,8 +76,13 @@ export function MagnifierLens({
   );
 
   const transformStyle = transform && buildTransformStyle(transform) !== "none"
-    ? ` ${buildTransformStyle(transform)}`
+    ? buildTransformStyle(transform)
     : "";
+  const isQuarterRotated = transform ? transform.rotation % 180 !== 0 : false;
+  const imgWidth = isQuarterRotated ? bgPos.bgHeight : bgPos.bgWidth;
+  const imgHeight = isQuarterRotated ? bgPos.bgWidth : bgPos.bgHeight;
+  const imgLeft = -bgPos.bgX + (bgPos.bgWidth - imgWidth) / 2;
+  const imgTop = -bgPos.bgY + (bgPos.bgHeight - imgHeight) / 2;
 
   return (
     <>
@@ -96,9 +101,10 @@ export function MagnifierLens({
           alt="magnified"
           className="magnifier-image"
           style={{
-            width: `${bgPos.bgWidth}px`,
-            height: `${bgPos.bgHeight}px`,
-            transform: `translate(${-bgPos.bgX}px, ${-bgPos.bgY}px)${transformStyle}`,
+            width: `${imgWidth}px`,
+            height: `${imgHeight}px`,
+            transformOrigin: "center center",
+            transform: `translate(${imgLeft}px, ${imgTop}px)${transformStyle ? ` ${transformStyle}` : ""}`,
           }}
         />
         <div className="magnifier-crosshair" aria-hidden="true" />

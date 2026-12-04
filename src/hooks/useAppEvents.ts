@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTargetEditable } from "../utils/domUtils";
 
@@ -12,6 +12,7 @@ interface AppEventHandlers {
   onSetIsSettingsOpen: (open: boolean) => void;
   onSetIsFavoritesOpen: (open: boolean) => void;
   onSetIsIntervalDialogOpen: (open: boolean) => void;
+  onCloseInfoModal?: () => void;
 }
 
 interface AppState {
@@ -20,40 +21,51 @@ interface AppState {
   isSettingsOpen: boolean;
   isFavoritesOpen: boolean;
   isIntervalDialogOpen: boolean;
+  selectedInfoPath?: string | null;
 }
 
 export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
+  const handlersRef = useRef(handlers);
+  handlersRef.current = handlers;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   // Drag and Drop
   useEffect(() => {
+    let active = true;
     const unlisten = getCurrentWindow().onDragDropEvent((event) => {
+      if (!active) return;
       if (event.payload.type === 'drop' && event.payload.paths.length > 0) {
-        handlers.onLoadDirectory(event.payload.paths[0]);
+        handlersRef.current.onLoadDirectory(event.payload.paths[0]);
       }
     });
-    return () => { unlisten.then(fn => fn()).catch(() => {}); };
-  }, [handlers]);
+    return () => {
+      active = false;
+      unlisten.then(fn => fn()).catch(() => {});
+    };
+  }, []);
 
   // Mouse Side Buttons
   useEffect(() => {
     const handleMouseUp = (e: MouseEvent) => {
       if (e.button === 3) {
-        if (state.isViewerOpen) {
+        if (stateRef.current.isViewerOpen) {
           e.preventDefault();
           e.stopPropagation();
-          handlers.closeViewer();
+          handlersRef.current.closeViewer();
         } else {
-          handlers.onGoBack();
+          handlersRef.current.onGoBack();
         }
       }
       else if (e.button === 4) {
-        if (!state.isViewerOpen) {
-          handlers.onGoForward();
+        if (!stateRef.current.isViewerOpen) {
+          handlersRef.current.onGoForward();
         }
       }
     };
     window.addEventListener("mouseup", handleMouseUp);
     return () => window.removeEventListener("mouseup", handleMouseUp);
-  }, [handlers, state.isViewerOpen]);
+  }, []);
 
   // Keyboard Shortcuts
   useEffect(() => {
@@ -77,7 +89,23 @@ export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
         return;
       }
 
-      if (state.isViewerOpen) {
+      const currentState = stateRef.current;
+      const currentHandlers = handlersRef.current;
+
+      if (currentState.selectedInfoPath || currentState.isSettingsOpen || currentState.isFavoritesOpen || currentState.isIntervalDialogOpen) {
+        if (e.key === "Escape") {
+          currentHandlers.onSetIsSettingsOpen(false);
+          currentHandlers.onSetIsFavoritesOpen(false);
+          currentHandlers.onSetIsIntervalDialogOpen(false);
+          currentHandlers.onCloseInfoModal?.();
+        }
+        return;
+      }
+
+      if (currentState.isViewerOpen) {
+        if (document.querySelector(".rename-modal-overlay, .modal-overlay")) {
+          return;
+        }
         if (e.key.toLowerCase() === "f") {
           const win = getCurrentWindow();
           const isFull = await win.isFullscreen();
@@ -87,15 +115,9 @@ export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
           if (e.key === "Escape" && document.querySelector(".magnifier-lens")) {
             return;
           }
-          handlers.closeViewer();
+          currentHandlers.closeViewer();
         } else if (e.key.toLowerCase() === "m") {
-          handlers.onUpdateViewMode(state.viewMode === "single" ? "spread" : "single");
-        }
-      } else if (state.isSettingsOpen || state.isFavoritesOpen || state.isIntervalDialogOpen) {
-        if (e.key === "Escape") {
-          handlers.onSetIsSettingsOpen(false);
-          handlers.onSetIsFavoritesOpen(false);
-          handlers.onSetIsIntervalDialogOpen(false);
+          currentHandlers.onUpdateViewMode(currentState.viewMode === "single" ? "spread" : "single");
         }
       } else {
         if (e.key === "Escape") {
@@ -109,17 +131,17 @@ export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
               }
             }
           } catch {}
-          handlers.onGoUp();
+          currentHandlers.onGoUp();
         } else if (e.key === "Backspace") {
-          handlers.onGoUp();
+          currentHandlers.onGoUp();
         } else if (e.altKey && e.key === "ArrowLeft") {
-          handlers.onGoBack();
+          currentHandlers.onGoBack();
         } else if (e.altKey && e.key === "ArrowRight") {
-          handlers.onGoForward();
+          currentHandlers.onGoForward();
         }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [state, handlers]);
+  }, []);
 }

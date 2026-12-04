@@ -60,17 +60,24 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, [fs.loadDirectory, t]);
 
-  const displayEntries = useMemo(() => {
-    const rawEntries = fs.currentPath === VIRTUAL_PATH_FAVORITES
-      ? favorites.map(convertFavoriteToEntry)
-      : fs.entries;
-    return sortEntries(rawEntries, sortBy, sortOrder);
-  }, [fs.currentPath, fs.entries, favorites, sortBy, sortOrder]);
+  const isFavoritesView = fs.currentPath === VIRTUAL_PATH_FAVORITES;
+
+  const sortedPhysicalEntries = useMemo(
+    () => sortEntries(fs.entries, sortBy, sortOrder),
+    [fs.entries, sortBy, sortOrder]
+  );
+
+  const sortedFavoriteEntries = useMemo(
+    () => (isFavoritesView ? sortEntries(favorites.map(convertFavoriteToEntry), sortBy, sortOrder) : []),
+    [isFavoritesView, favorites, sortBy, sortOrder]
+  );
+
+  const displayEntries = isFavoritesView ? sortedFavoriteEntries : sortedPhysicalEntries;
 
   const images = useMemo(() => displayEntries.filter(e => !e.is_dir && !e.is_archive), [displayEntries]);
 
 
-  const value = {
+  const value = useMemo(() => ({
     ...fs,
     history,
     recordHistory,
@@ -84,7 +91,21 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     renameEntry,
     trashEntry: handleTrashEntry,
     openFolderDialog
-  };
+  }), [
+    fs,
+    history,
+    recordHistory,
+    isHistoryLoaded,
+    favorites,
+    isFavorite,
+    toggleFavorite,
+    updateAllFavorites,
+    displayEntries,
+    images,
+    renameEntry,
+    handleTrashEntry,
+    openFolderDialog
+  ]);
 
   return (
     <FileSystemContext.Provider value={value}>

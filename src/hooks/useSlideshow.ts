@@ -32,7 +32,7 @@ export function useSlideshow(
             if (loop) {
               return next;
             } else {
-              setIsActive(false);
+              queueMicrotask(() => setIsActive(false));
               return safeIndex;
             }
           }

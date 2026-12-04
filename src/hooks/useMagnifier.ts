@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   DEFAULT_ZOOM,
   DEFAULT_LENS_SIZE,
@@ -8,6 +8,7 @@ import {
   getContainedImageRect,
   RectLike,
 } from "../utils/magnifierUtils";
+import { ImageTransform } from "../utils/transformUtils";
 
 export interface UseMagnifierReturn {
   isMagnifierActive: boolean;
@@ -28,25 +29,67 @@ export interface UseMagnifierReturn {
   handleWheel: (e: React.WheelEvent<HTMLDivElement>) => boolean;
 }
 
+interface MagnifierPointerState {
+  cursorPos: { x: number; y: number };
+  activeImageSrc: string | null;
+  activeImageRect: RectLike | null;
+  containerRect: { width: number; height: number } | null;
+}
+
+function resolveContainedRect(
+  imgEl: HTMLImageElement,
+  cRect: DOMRect,
+  isQuarterRotated: boolean
+): RectLike {
+  const rawRect = imgEl.getBoundingClientRect();
+  const natW = isQuarterRotated
+    ? (imgEl.naturalHeight || rawRect.height)
+    : (imgEl.naturalWidth || rawRect.width);
+  const natH = isQuarterRotated
+    ? (imgEl.naturalWidth || rawRect.width)
+    : (imgEl.naturalHeight || rawRect.height);
+
+  return getContainedImageRect(
+    {
+      left: rawRect.left - cRect.left,
+      top: rawRect.top - cRect.top,
+      width: rawRect.width,
+      height: rawRect.height,
+    },
+    natW,
+    natH
+  );
+}
+
 /**
  * Custom hook to manage state and interactions for the magnifier loupe.
  */
 export function useMagnifier(
   containerRef: React.RefObject<HTMLDivElement | null>,
-  activeKey?: any
+  activeKey?: any,
+  transform?: ImageTransform
 ): UseMagnifierReturn {
   const [isMagnifierActive, setMagnifierActive] = useState(false);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [lensSize, setLensSize] = useState(DEFAULT_LENS_SIZE);
-  const [cursorPos, setCursorPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [activeImageSrc, setActiveImageSrc] = useState<string | null>(null);
-  const [activeImageRect, setActiveImageRect] = useState<RectLike | null>(null);
-  const [containerRect, setContainerRect] = useState<{ width: number; height: number } | null>(null);
+  const [pointerState, setPointerState] = useState<MagnifierPointerState>({
+    cursorPos: { x: 0, y: 0 },
+    activeImageSrc: null,
+    activeImageRect: null,
+    containerRect: null,
+  });
+
+  const isQuarterRotated = transform ? transform.rotation % 180 !== 0 : false;
+  const isQuarterRotatedRef = useRef(isQuarterRotated);
+  isQuarterRotatedRef.current = isQuarterRotated;
 
   // Reset active image when image key (e.g. currentIndex) changes
   useEffect(() => {
-    setActiveImageSrc(null);
-    setActiveImageRect(null);
+    setPointerState((prev) => ({
+      ...prev,
+      activeImageSrc: null,
+      activeImageRect: null,
+    }));
   }, [activeKey]);
 
   // Automatically initialize container dimensions and active image when activated
@@ -56,41 +99,33 @@ export function useMagnifier(
     if (!container) return;
 
     const cRect = container.getBoundingClientRect();
-    setContainerRect({ width: cRect.width, height: cRect.height });
-
-    setCursorPos((prev) => {
-      if (prev.x === 0 && prev.y === 0) {
-        return { x: cRect.width / 2, y: cRect.height / 2 };
-      }
-      return prev;
-    });
-
     const imgEl = container.querySelector<HTMLImageElement>("img.viewer-image");
     const src = imgEl ? (imgEl.currentSrc || imgEl.src) : null;
-    if (imgEl && src) {
-      const rawRect = imgEl.getBoundingClientRect();
-      const containedRect = getContainedImageRect(
-        {
-          left: rawRect.left - cRect.left,
-          top: rawRect.top - cRect.top,
-          width: rawRect.width,
-          height: rawRect.height,
-        },
-        imgEl.naturalWidth || rawRect.width,
-        imgEl.naturalHeight || rawRect.height
-      );
-      setActiveImageSrc(src);
-      setActiveImageRect(containedRect);
-    }
-  }, [isMagnifierActive, containerRef]);
+    const containedRect = imgEl && src
+      ? resolveContainedRect(imgEl, cRect, isQuarterRotatedRef.current)
+      : null;
+
+    setPointerState((prev) => ({
+      cursorPos:
+        prev.cursorPos.x === 0 && prev.cursorPos.y === 0
+          ? { x: cRect.width / 2, y: cRect.height / 2 }
+          : prev.cursorPos,
+      containerRect: { width: cRect.width, height: cRect.height },
+      activeImageSrc: src ?? prev.activeImageSrc,
+      activeImageRect: containedRect ?? prev.activeImageRect,
+    }));
+  }, [isMagnifierActive, containerRef, isQuarterRotated]);
 
   const toggleMagnifier = useCallback(() => {
     setMagnifierActive((prev) => !prev);
   }, []);
 
   const resetActiveImage = useCallback(() => {
-    setActiveImageSrc(null);
-    setActiveImageRect(null);
+    setPointerState((prev) => ({
+      ...prev,
+      activeImageSrc: null,
+      activeImageRect: null,
+    }));
   }, []);
 
   const zoomIn = useCallback(() => {
@@ -109,7 +144,7 @@ export function useMagnifier(
     setLensSize((prev) => stepLensSize(prev, -1));
   }, []);
 
-  // Update image under cursor
+  // Update image under cursor in a single batched state update
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!isMagnifierActive) return;
@@ -121,30 +156,21 @@ export function useMagnifier(
       const clientX = e.clientX;
       const clientY = e.clientY;
 
-      setContainerRect({ width: cRect.width, height: cRect.height });
-      setCursorPos({
-        x: clientX - cRect.left,
-        y: clientY - cRect.top,
-      });
-
-      // Find the image under or closest to the cursor
       const imgEl = findViewerImageElement(clientX, clientY, container);
       const src = imgEl ? (imgEl.currentSrc || imgEl.src) : null;
-      if (imgEl && src) {
-        const rawRect = imgEl.getBoundingClientRect();
-        const containedRect = getContainedImageRect(
-          {
-            left: rawRect.left - cRect.left,
-            top: rawRect.top - cRect.top,
-            width: rawRect.width,
-            height: rawRect.height,
-          },
-          imgEl.naturalWidth || rawRect.width,
-          imgEl.naturalHeight || rawRect.height
-        );
-        setActiveImageSrc(src);
-        setActiveImageRect(containedRect);
-      }
+      const containedRect = imgEl && src
+        ? resolveContainedRect(imgEl, cRect, isQuarterRotatedRef.current)
+        : null;
+
+      setPointerState((prev) => ({
+        cursorPos: {
+          x: clientX - cRect.left,
+          y: clientY - cRect.top,
+        },
+        containerRect: { width: cRect.width, height: cRect.height },
+        activeImageSrc: src ?? prev.activeImageSrc,
+        activeImageRect: containedRect ?? prev.activeImageRect,
+      }));
     },
     [isMagnifierActive, containerRef]
   );
@@ -180,10 +206,10 @@ export function useMagnifier(
       isMagnifierActive,
       zoom,
       lensSize,
-      cursorPos,
-      activeImageSrc,
-      activeImageRect,
-      containerRect,
+      cursorPos: pointerState.cursorPos,
+      activeImageSrc: pointerState.activeImageSrc,
+      activeImageRect: pointerState.activeImageRect,
+      containerRect: pointerState.containerRect,
       toggleMagnifier,
       setMagnifierActive,
       resetActiveImage,
@@ -198,10 +224,7 @@ export function useMagnifier(
       isMagnifierActive,
       zoom,
       lensSize,
-      cursorPos,
-      activeImageSrc,
-      activeImageRect,
-      containerRect,
+      pointerState,
       toggleMagnifier,
       setMagnifierActive,
       resetActiveImage,

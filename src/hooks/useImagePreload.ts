@@ -39,16 +39,25 @@ export function useImagePreload(
 ): void {
   const preloadedImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
-  // アンマウント時にキャッシュ参照を解放
+  const clearPreloadCache = () => {
+    for (const img of preloadedImagesRef.current.values()) {
+      if (!img.complete) {
+        img.src = "";
+      }
+    }
+    preloadedImagesRef.current.clear();
+  };
+
+  // アンマウント時にキャッシュ参照を解放・未完了ロードを中断
   useEffect(() => {
     return () => {
-      preloadedImagesRef.current.clear();
+      clearPreloadCache();
     };
   }, []);
 
   useEffect(() => {
     if (!isOpen) {
-      preloadedImagesRef.current.clear();
+      clearPreloadCache();
       return;
     }
 
@@ -57,7 +66,16 @@ export function useImagePreload(
     }
 
     const pathsToPreload = getPreloadPaths(images, currentIndex, preloadCount);
+    const activePathSet = new Set(pathsToPreload);
     const currentMap = preloadedImagesRef.current;
+
+    // 範囲外でまだ読み込み完了していないプリロードを中断して滞留を防ぐ
+    for (const [key, img] of currentMap) {
+      if (!activePathSet.has(key) && !img.complete) {
+        img.src = "";
+        currentMap.delete(key);
+      }
+    }
 
     for (const path of pathsToPreload) {
       if (!currentMap.has(path)) {
@@ -69,9 +87,11 @@ export function useImagePreload(
 
     // キャッシュサイズが肥大化しないよう古いキャッシュを適宜クリーンアップ（上限20枚）
     if (currentMap.size > 20) {
-      const activePathSet = new Set(pathsToPreload);
-      for (const [key] of currentMap) {
+      for (const [key, img] of currentMap) {
         if (!activePathSet.has(key)) {
+          if (!img.complete) {
+            img.src = "";
+          }
           currentMap.delete(key);
           if (currentMap.size <= 10) break;
         }

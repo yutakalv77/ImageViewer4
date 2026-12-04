@@ -44,6 +44,7 @@ export function useImageSource(path: string | null | undefined): UseImageSourceR
     let isCancelled = false;
     let createdUrl: string | null = null;
 
+    setSrc(null);
     setIsLoading(true);
     setError(null);
 

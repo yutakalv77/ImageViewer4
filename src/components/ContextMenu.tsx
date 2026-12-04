@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContextMenuItem } from "../utils/windowMenuUtils";
 import "./ContextMenu.css";
 
@@ -13,6 +13,14 @@ interface ContextMenuProps {
 
 export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const [adjustedPos, setAdjustedPos] = useState<{ x: number; y: number }>(() => {
+    const estWidth = 200;
+    const estHeight = items.length * 30 + 10;
+    return {
+      x: x + estWidth > window.innerWidth ? Math.max(0, x - estWidth) : x,
+      y: y + estHeight > window.innerHeight ? Math.max(0, y - estHeight) : y,
+    };
+  });
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -25,36 +33,41 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
       if (e.key === "Escape") onClose();
     };
 
-    window.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("mousedown", handleClickOutside, true);
     window.addEventListener("scroll", handleScroll, true);
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("mousedown", handleClickOutside, true);
       window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [onClose]);
 
-  // Adjust position if menu goes off screen
-  const menuWidth = 200;
-  const menuHeight = items.length * 30 + 10;
-  let adjustedX = x;
-  let adjustedY = y;
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const menuWidth = rect.width || 200;
+    const menuHeight = rect.height || items.length * 30 + 10;
 
-  if (x + menuWidth > window.innerWidth) {
-    adjustedX = Math.max(0, x - menuWidth);
-  }
-  if (y + menuHeight > window.innerHeight) {
-    adjustedY = Math.max(0, y - menuHeight);
-  }
+    let nextX = x;
+    let nextY = y;
+    if (x + menuWidth > window.innerWidth) {
+      nextX = Math.max(0, x - menuWidth);
+    }
+    if (y + menuHeight > window.innerHeight) {
+      nextY = Math.max(0, y - menuHeight);
+    }
+    setAdjustedPos({ x: nextX, y: nextY });
+  }, [x, y, items.length]);
 
   return (
     <div 
       ref={menuRef}
       role="menu"
       className="context-menu"
-      style={{ top: adjustedY, left: adjustedX }}
+      style={{ top: adjustedPos.y, left: adjustedPos.x }}
       onContextMenu={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >

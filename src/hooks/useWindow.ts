@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { getCurrentWindow, currentMonitor, primaryMonitor } from "@tauri-apps/api/window";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { useOs } from "./useOs";
@@ -9,51 +9,123 @@ import {
   WorkArea,
 } from "../utils/windowBoundsUtils";
 
+interface SharedWindowState {
+  isMaximized: boolean;
+  isFullscreen: boolean;
+}
+
+let sharedWindowState: SharedWindowState = {
+  isMaximized: false,
+  isFullscreen: false,
+};
+const stateSubscribers = new Set<(state: SharedWindowState) => void>();
+let activeSubscriberCount = 0;
+let teardownSharedListeners: (() => void) | null = null;
+
+function notifyWindowStateSubscribers() {
+  for (const listener of stateSubscribers) {
+    listener(sharedWindowState);
+  }
+}
+
+function setSharedMaximized(isMaximized: boolean) {
+  if (sharedWindowState.isMaximized === isMaximized) return;
+  sharedWindowState = { ...sharedWindowState, isMaximized };
+  notifyWindowStateSubscribers();
+}
+
+function setSharedFullscreen(isFullscreen: boolean) {
+  if (sharedWindowState.isFullscreen === isFullscreen) return;
+  sharedWindowState = { ...sharedWindowState, isFullscreen };
+  notifyWindowStateSubscribers();
+}
+
+async function syncSharedWindowState() {
+  const appWindow = getCurrentWindow();
+  try {
+    const [maximized, fullscreen] = await Promise.all([
+      appWindow?.isMaximized ? appWindow.isMaximized() : Promise.resolve(false),
+      appWindow?.isFullscreen ? appWindow.isFullscreen() : Promise.resolve(false),
+    ]);
+    if (
+      sharedWindowState.isMaximized !== maximized ||
+      sharedWindowState.isFullscreen !== fullscreen
+    ) {
+      sharedWindowState = { isMaximized: maximized, isFullscreen: fullscreen };
+      notifyWindowStateSubscribers();
+    }
+  } catch {
+    if (typeof document !== "undefined") {
+      setSharedFullscreen(!!document.fullscreenElement);
+    }
+  }
+}
+
+function ensureSharedListeners() {
+  if (teardownSharedListeners) return;
+
+  const appWindow = getCurrentWindow();
+  let cancelled = false;
+  let unlistenFn: (() => void) | undefined;
+
+  syncSharedWindowState();
+
+  if (appWindow?.onResized) {
+    appWindow
+      .onResized(() => {
+        syncSharedWindowState();
+      })
+      .then((fn) => {
+        if (cancelled) {
+          fn();
+        } else {
+          unlistenFn = fn;
+        }
+      })
+      .catch(() => {});
+  }
+
+  const handleFullscreenChange = () => {
+    if (typeof document !== "undefined") {
+      setSharedFullscreen(!!document.fullscreenElement);
+    }
+  };
+  document.addEventListener("fullscreenchange", handleFullscreenChange);
+
+  teardownSharedListeners = () => {
+    cancelled = true;
+    if (unlistenFn) {
+      unlistenFn();
+      unlistenFn = undefined;
+    }
+    document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    sharedWindowState = { isMaximized: false, isFullscreen: false };
+    teardownSharedListeners = null;
+  };
+}
+
 export function useWindow() {
-  const [isMaximized, setIsMaximized] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [windowState, setWindowState] = useState<SharedWindowState>(sharedWindowState);
   const prevVerticalBoundsRef = useRef<PrevVerticalBounds | null>(null);
   const os = useOs();
-  const appWindow = getCurrentWindow();
+  const appWindow = useMemo(() => getCurrentWindow(), []);
 
   useEffect(() => {
-    const updateWindowState = async () => {
-      try {
-        const [maximized, fullscreen] = await Promise.all([
-          appWindow.isMaximized ? appWindow.isMaximized() : Promise.resolve(false),
-          appWindow.isFullscreen ? appWindow.isFullscreen() : Promise.resolve(false),
-        ]);
-        setIsMaximized(maximized);
-        setIsFullscreen(fullscreen);
-      } catch {
-        if (typeof document !== "undefined") {
-          setIsFullscreen(!!document.fullscreenElement);
-        }
-      }
-    };
-
-    updateWindowState();
-    
-    let unlistenFn: (() => void) | undefined;
-    if (appWindow.onResized) {
-      const unlisten = appWindow.onResized(() => {
-        updateWindowState();
-      });
-      unlisten.then(fn => { unlistenFn = fn; }).catch(() => {});
-    }
-
-    const handleFullscreenChange = () => {
-      if (typeof document !== "undefined") {
-        setIsFullscreen(!!document.fullscreenElement);
-      }
-    };
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    stateSubscribers.add(setWindowState);
+    activeSubscriberCount += 1;
+    ensureSharedListeners();
+    setWindowState(sharedWindowState);
 
     return () => {
-      if (unlistenFn) unlistenFn();
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      stateSubscribers.delete(setWindowState);
+      activeSubscriberCount = Math.max(0, activeSubscriberCount - 1);
+      if (activeSubscriberCount === 0 && teardownSharedListeners) {
+        teardownSharedListeners();
+      }
     };
-  }, [appWindow]);
+  }, []);
+
+  const { isMaximized, isFullscreen } = windowState;
 
   const handleDrag = useCallback(async (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -77,15 +149,15 @@ export function useWindow() {
           if (typeof appWindow.unmaximize === "function") {
             await appWindow.unmaximize();
           }
-          setIsMaximized(false);
+          setSharedMaximized(false);
         } else {
           if (typeof appWindow.maximize === "function") {
             await appWindow.maximize();
           }
-          setIsMaximized(true);
+          setSharedMaximized(true);
         }
       } else {
-        setIsMaximized((prev) => !prev);
+        setSharedMaximized(!sharedWindowState.isMaximized);
       }
     } catch (err) {
       console.error("Failed to toggle maximize:", err);
@@ -97,14 +169,14 @@ export function useWindow() {
       if (appWindow.isFullscreen && appWindow.setFullscreen) {
         const isFull = await appWindow.isFullscreen();
         await appWindow.setFullscreen(!isFull);
-        setIsFullscreen(!isFull);
+        setSharedFullscreen(!isFull);
       } else if (typeof document !== "undefined") {
         if (!document.fullscreenElement) {
           await document.documentElement.requestFullscreen();
-          setIsFullscreen(true);
+          setSharedFullscreen(true);
         } else {
           await document.exitFullscreen();
-          setIsFullscreen(false);
+          setSharedFullscreen(false);
         }
       }
     } catch (e) {
@@ -116,14 +188,14 @@ export function useWindow() {
     try {
       if (appWindow.setFullscreen) {
         await appWindow.setFullscreen(enable);
-        setIsFullscreen(enable);
+        setSharedFullscreen(enable);
       } else if (typeof document !== "undefined") {
         if (enable && !document.fullscreenElement) {
           await document.documentElement.requestFullscreen();
-          setIsFullscreen(true);
+          setSharedFullscreen(true);
         } else if (!enable && document.fullscreenElement) {
           await document.exitFullscreen();
-          setIsFullscreen(false);
+          setSharedFullscreen(false);
         }
       }
     } catch (e) {

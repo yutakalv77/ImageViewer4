@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tokio::sync::Semaphore;
@@ -112,23 +113,6 @@ pub fn get_cached_image_thumbnail_path(
     )
 }
 
-pub fn get_cached_zip_thumbnail_path(
-    cache_dir: &Path,
-    zip_path: &Path,
-    inner_path: &str,
-) -> Option<PathBuf> {
-    let virtual_path_str = crate::zip_handler::make_zip_path(zip_path, inner_path);
-    let virtual_p = Path::new(&virtual_path_str);
-    let (file_size, modified, _) = get_path_metadata(zip_path);
-    get_cached_thumbnail_path(
-        cache_dir,
-        virtual_p,
-        modified,
-        file_size,
-        DEFAULT_THUMBNAIL_MAX_SIZE,
-    )
-}
-
 pub fn calculate_thumbnail_dimensions(src_w: u32, src_h: u32, max_size: u32) -> (u32, u32) {
     if src_w == 0 || src_h == 0 || max_size == 0 {
         return (0, 0);
@@ -216,10 +200,24 @@ pub fn generate_thumbnail_from_bytes(
     target_cache_path: &Path,
     max_size: u32,
 ) -> Result<PathBuf, String> {
+    // Fast-path: native libwebp decoding when payload is WebP (RIFF....WEBP)
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        if let Ok(path) = generate_webp_thumbnail_from_bytes(bytes, target_cache_path, max_size) {
+            return Ok(path);
+        }
+    }
+
     let img = image::load_from_memory(bytes)
         .map_err(|e| format!("Failed to decode image from memory: {}", e))?;
-    let rgb = dynamic_image_to_rgb(&img);
-    let resized = resize_image_fast(&rgb, max_size)?;
+
+    let resized = if img.color().has_alpha() {
+        let rgba = img.to_rgba8();
+        resize_rgba_to_rgb_fast(rgba.width(), rgba.height(), rgba.as_raw(), max_size)?
+    } else {
+        let rgb = img.to_rgb8();
+        resize_image_fast(&rgb, max_size)?
+    };
+
     save_image_as_thumbnail(&resized, target_cache_path)
 }
 
@@ -525,13 +523,12 @@ pub fn decode_webp_to_rgb(data: &[u8]) -> Result<image::RgbImage, String> {
 
 /// Generates a thumbnail for a WebP file using native SIMD libwebp decoding and fast_image_resize.
 /// Uses zero-copy source wrapping and defers alpha blending until after downsizing for maximum performance.
-pub fn generate_webp_thumbnail_fast(
-    source_path: &Path,
+pub fn generate_webp_thumbnail_from_bytes(
+    bytes: &[u8],
     target_cache_path: &Path,
     max_size: u32,
 ) -> Result<PathBuf, String> {
-    let bytes = fs::read(source_path).map_err(|e| format!("Failed to read WebP file: {}", e))?;
-    let decoder = webp::Decoder::new(&bytes);
+    let decoder = webp::Decoder::new(bytes);
     let webp_image = decoder
         .decode()
         .ok_or_else(|| "Failed to decode WebP image via libwebp".to_string())?;
@@ -547,6 +544,9 @@ pub fn generate_webp_thumbnail_fast(
         resize_rgba_to_rgb_fast(width, height, raw, max_size)?
     } else {
         let (dst_w, dst_h) = calculate_thumbnail_dimensions(width, height, max_size);
+        if dst_w == 0 || dst_h == 0 {
+            return Err("Zero dimension for resized WebP thumbnail".to_string());
+        }
         let expected_len = (width as usize) * (height as usize) * 3;
         if raw.len() < expected_len {
             return Err("WebP RGB buffer too small".to_string());
@@ -563,6 +563,15 @@ pub fn generate_webp_thumbnail_fast(
     };
 
     save_image_as_thumbnail(&resized, target_cache_path)
+}
+
+pub fn generate_webp_thumbnail_fast(
+    source_path: &Path,
+    target_cache_path: &Path,
+    max_size: u32,
+) -> Result<PathBuf, String> {
+    let bytes = fs::read(source_path).map_err(|e| format!("Failed to read WebP file: {}", e))?;
+    generate_webp_thumbnail_from_bytes(&bytes, target_cache_path, max_size)
 }
 
 pub fn generate_thumbnail(source_path: &Path, target_cache_path: &Path, max_size: u32) -> Result<PathBuf, String> {
@@ -688,11 +697,40 @@ impl Drop for DcGuard {
     }
 }
 
+/// Detects whether a 32-bit BGRA DIB buffer carries meaningful alpha transparency.
+/// - Returns `true` if any semi-transparent pixel (`0 < a < 255`) exists, OR if both
+///   fully transparent (`a == 0`) and opaque (`a > 0`) pixels coexist (1-bit transparency).
+/// - Returns `false` if all alpha values are `0` (standard GDI opaque DIB) or all `255`.
+pub fn detect_bgra_alpha(raw_pixels: &[u8]) -> bool {
+    let mut has_zero = false;
+    let mut has_opaque = false;
+
+    for chunk in raw_pixels.chunks_exact(4) {
+        let a = chunk[3];
+        if a > 0 && a < 255 {
+            return true;
+        }
+        if a == 0 {
+            has_zero = true;
+        } else {
+            has_opaque = true;
+        }
+        if has_zero && has_opaque {
+            return true;
+        }
+    }
+
+    false
+}
+
 /// Converts a 32-bit BGRA DIB pixel buffer to an `image::RgbImage`.
 /// If the buffer contains alpha transparency, it composites over a white background.
 /// If all alpha values are 0 (standard Windows GDI opaque bitmap), alpha is ignored.
 pub fn bgra_to_rgb_image(width: u32, height: u32, raw_pixels: &[u8]) -> Result<image::RgbImage, String> {
-    let expected_len = (width as usize) * (height as usize) * 4;
+    let expected_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| format!("Image dimensions overflow buffer size: {}x{}", width, height))?;
     if raw_pixels.len() != expected_len {
         return Err(format!(
             "Pixel buffer length mismatch: expected {}, got {}",
@@ -701,7 +739,7 @@ pub fn bgra_to_rgb_image(width: u32, height: u32, raw_pixels: &[u8]) -> Result<i
         ));
     }
 
-    let has_alpha = raw_pixels.chunks_exact(4).any(|p| p[3] > 0 && p[3] < 255);
+    let has_alpha = detect_bgra_alpha(raw_pixels);
     let mut rgb_pixels = Vec::with_capacity((width as usize) * (height as usize) * 3);
 
     for chunk in raw_pixels.chunks_exact(4) {
@@ -821,7 +859,11 @@ pub fn extract_shell_thumbnail(
     bmi.bmiHeader.biBitCount = 32;
     bmi.bmiHeader.biCompression = BI_RGB;
 
-    let mut raw_pixels = vec![0u8; (width * height * 4) as usize];
+    let buf_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| format!("Shell thumbnail dimensions overflow buffer size: {}x{}", width, height))?;
+    let mut raw_pixels = vec![0u8; buf_len];
     let lines = unsafe {
         GetDIBits(
             dc_guard.0,
@@ -900,6 +942,76 @@ pub fn create_folder_thumbnail(
     }
 }
 
+struct InFlightEntry {
+    done: Mutex<bool>,
+    cvar: Condvar,
+}
+
+fn in_flight_map() -> &'static Mutex<HashMap<PathBuf, Arc<InFlightEntry>>> {
+    static MAP: OnceLock<Mutex<HashMap<PathBuf, Arc<InFlightEntry>>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+struct InFlightGuard {
+    target: PathBuf,
+    entry: Arc<InFlightEntry>,
+}
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        if let Ok(mut map) = in_flight_map().lock() {
+            map.remove(&self.target);
+        }
+        if let Ok(mut done) = self.entry.done.lock() {
+            *done = true;
+            self.entry.cvar.notify_all();
+        }
+    }
+}
+
+/// Runs `generator` exclusively for `target`. If another thread is already generating
+/// the same `target`, waits for it to finish and reuses the cached file if present.
+fn run_deduped_thumbnail<F>(target: &Path, generator: F) -> Result<String, String>
+where
+    F: FnOnce() -> Result<String, String>,
+{
+    loop {
+        let existing = {
+            let mut map = in_flight_map()
+                .lock()
+                .map_err(|_| "Thumbnail in-flight lock poisoned".to_string())?;
+            if let Some(entry) = map.get(target) {
+                Some(Arc::clone(entry))
+            } else {
+                let entry = Arc::new(InFlightEntry {
+                    done: Mutex::new(false),
+                    cvar: Condvar::new(),
+                });
+                map.insert(target.to_path_buf(), Arc::clone(&entry));
+                let _guard = InFlightGuard {
+                    target: target.to_path_buf(),
+                    entry,
+                };
+                drop(map);
+                if target.exists() {
+                    return Ok(target.to_string_lossy().to_string());
+                }
+                return generator();
+            }
+        };
+
+        if let Some(entry) = existing {
+            if let Ok(done) = entry.done.lock() {
+                let _unused = entry.cvar.wait_while(done, |d| !*d);
+            }
+            if target.exists() {
+                return Ok(target.to_string_lossy().to_string());
+            }
+            // Previous attempt failed or didn't produce `target`; retry loop to take ownership
+        }
+    }
+}
+
 pub fn get_or_create_thumbnail(
     app: &tauri::AppHandle,
     path_str: &str,
@@ -921,22 +1033,27 @@ pub fn get_or_create_thumbnail(
                 if let Some(cached) = get_cached_thumbnail_path(&cache_dir, &zip_path, zip_modified, zip_size, size) {
                     return Ok(cached.to_string_lossy().to_string());
                 }
-                let (bytes, _, _) = crate::zip_handler::read_first_image_bytes(&zip_path)?;
                 let filename = compute_thumbnail_filename(&zip_path, zip_modified, zip_size, size);
                 let target = cache_dir.join(filename);
-                let thumb_path = generate_thumbnail_from_bytes(&bytes, &target, size)?;
-                return Ok(thumb_path.to_string_lossy().to_string());
+                return run_deduped_thumbnail(&target, || {
+                    let (bytes, _, _) = crate::zip_handler::read_first_image_bytes(&zip_path)?;
+                    let thumb_path = generate_thumbnail_from_bytes(&bytes, &target, size)?;
+                    Ok(thumb_path.to_string_lossy().to_string())
+                });
             } else {
                 // Specific image inside ZIP
-                let virtual_p = Path::new(path_str);
+                let normalized_virtual = crate::zip_handler::make_zip_path(&zip_path, &inner_path);
+                let virtual_p = Path::new(&normalized_virtual);
                 if let Some(cached) = get_cached_thumbnail_path(&cache_dir, virtual_p, zip_modified, zip_size, size) {
                     return Ok(cached.to_string_lossy().to_string());
                 }
-                let (bytes, _) = crate::zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
                 let filename = compute_thumbnail_filename(virtual_p, zip_modified, zip_size, size);
                 let target = cache_dir.join(filename);
-                let thumb_path = generate_thumbnail_from_bytes(&bytes, &target, size)?;
-                return Ok(thumb_path.to_string_lossy().to_string());
+                return run_deduped_thumbnail(&target, || {
+                    let (bytes, _) = crate::zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
+                    let thumb_path = generate_thumbnail_from_bytes(&bytes, &target, size)?;
+                    Ok(thumb_path.to_string_lossy().to_string())
+                });
             }
         }
     }
@@ -955,7 +1072,9 @@ pub fn get_or_create_thumbnail(
         let filename = compute_thumbnail_filename(p, folder_modified, None, size);
         let target = cache_dir.join(filename);
 
-        create_folder_thumbnail(p, &target, size).map(|p| p.to_string_lossy().to_string())
+        run_deduped_thumbnail(&target, || {
+            create_folder_thumbnail(p, &target, size).map(|p| p.to_string_lossy().to_string())
+        })
     } else {
         let ext = p
             .extension()
@@ -976,36 +1095,38 @@ pub fn get_or_create_thumbnail(
         let filename = compute_thumbnail_filename(p, modified, file_size, size);
         let target = cache_dir.join(filename);
 
-        // Fast-path 1: Embedded EXIF thumbnail for JPEG
-        if ext == "jpg" || ext == "jpeg" {
-            if let Some(thumb_path) = try_extract_exif_thumbnail(p, &target) {
-                return Ok(thumb_path.to_string_lossy().to_string());
+        run_deduped_thumbnail(&target, || {
+            // Fast-path 1: Embedded EXIF thumbnail for JPEG
+            if ext == "jpg" || ext == "jpeg" {
+                if let Some(thumb_path) = try_extract_exif_thumbnail(p, &target) {
+                    return Ok(thumb_path.to_string_lossy().to_string());
+                }
             }
-        }
 
-        // Fast-path 1.5: High-speed native libwebp decoding for WebP
-        if ext == "webp" {
-            if let Ok(thumb_path) = generate_webp_thumbnail_fast(p, &target, size) {
-                return Ok(thumb_path.to_string_lossy().to_string());
+            // Fast-path 1.5: High-speed native libwebp decoding for WebP
+            if ext == "webp" {
+                if let Ok(thumb_path) = generate_webp_thumbnail_fast(p, &target, size) {
+                    return Ok(thumb_path.to_string_lossy().to_string());
+                }
             }
-        }
 
-        // Fast-path 2: Windows Shell thumbnail extraction
-        #[cfg(windows)]
-        {
-            if let Ok(thumb_path) = extract_shell_thumbnail(p, &target, size) {
-                return Ok(thumb_path.to_string_lossy().to_string());
+            // Fast-path 2: Windows Shell thumbnail extraction
+            #[cfg(windows)]
+            {
+                if let Ok(thumb_path) = extract_shell_thumbnail(p, &target, size) {
+                    return Ok(thumb_path.to_string_lossy().to_string());
+                }
             }
-        }
 
-        // Fast-path 3: Pure-Rust SIMD fast resize (fast_image_resize + buffered JPEG encoder)
-        match generate_thumbnail(p, &target, size) {
-            Ok(thumb_path) => Ok(thumb_path.to_string_lossy().to_string()),
-            Err(err) => {
-                eprintln!("Thumbnail generation failed for {:?}: {}. Falling back to original.", p, err);
-                Ok(p.to_string_lossy().to_string())
+            // Fast-path 3: Pure-Rust SIMD fast resize (fast_image_resize + buffered JPEG encoder)
+            match generate_thumbnail(p, &target, size) {
+                Ok(thumb_path) => Ok(thumb_path.to_string_lossy().to_string()),
+                Err(err) => {
+                    eprintln!("Thumbnail generation failed for {:?}: {}. Falling back to original.", p, err);
+                    Ok(p.to_string_lossy().to_string())
+                }
             }
-        }
+        })
     }
 }
 
@@ -1754,6 +1875,62 @@ mod tests {
 
         let _ = fs::remove_file(&webp_path);
         let _ = fs::remove_file(&thumb_path);
+        let _ = fs::remove_dir(&temp_dir);
+    }
+
+    #[test]
+    fn test_bgra_to_rgb_image_1bit_alpha() {
+        // 2x1 BGRA: pixel 0 is transparent (a=0), pixel 1 is opaque red (b=0,g=0,r=255,a=255)
+        let raw = vec![
+            0, 0, 0, 0,     // transparent
+            0, 0, 255, 255, // opaque red
+        ];
+        assert!(detect_bgra_alpha(&raw));
+        let img = bgra_to_rgb_image(2, 1, &raw).unwrap();
+        assert_eq!(img.get_pixel(0, 0).0, [255, 255, 255]);
+        assert_eq!(img.get_pixel(1, 0).0, [255, 0, 0]);
+
+        // Standard GDI opaque bitmap (all alpha == 0) must ignore alpha
+        let gdi_opaque = vec![
+            10, 20, 30, 0,
+            40, 50, 60, 0,
+        ];
+        assert!(!detect_bgra_alpha(&gdi_opaque));
+        let gdi_img = bgra_to_rgb_image(2, 1, &gdi_opaque).unwrap();
+        assert_eq!(gdi_img.get_pixel(0, 0).0, [30, 20, 10]);
+    }
+
+    #[test]
+    fn test_run_deduped_thumbnail_runs_once() {
+        use std::sync::atomic::AtomicUsize;
+
+        let temp_dir = std::env::temp_dir().join("iv_test_dedup_thumb");
+        let _ = fs::create_dir_all(&temp_dir);
+        let target = temp_dir.join("dedup.jpg");
+        let _ = fs::remove_file(&target);
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let t = target.clone();
+            let c = Arc::clone(&calls);
+            handles.push(std::thread::spawn(move || {
+                run_deduped_thumbnail(&t, || {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                    fs::write(&t, b"fake_thumb").map_err(|e| e.to_string())?;
+                    Ok(t.to_string_lossy().to_string())
+                })
+            }));
+        }
+
+        for h in handles {
+            let res = h.join().unwrap();
+            assert!(res.is_ok());
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let _ = fs::remove_file(&target);
         let _ = fs::remove_dir(&temp_dir);
     }
 }

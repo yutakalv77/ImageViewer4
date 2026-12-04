@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { EntryItem } from "../types";
-import { getCachedThumbnailPath, setCachedThumbnailPath, subscribeThumbnailCache } from "../utils/thumbnailCache";
+import { getCachedThumbnailPath, setCachedThumbnailPath, subscribeThumbnailPath } from "../utils/thumbnailCache";
 
 export interface UseThumbnailResult {
   thumbSrc: string | null;
@@ -55,8 +55,8 @@ export function useThumbnail(
   useEffect(() => {
     if (thumbSrc) return;
 
-    const unsubscribe = subscribeThumbnailCache((path, thumbnailPath) => {
-      if (isMountedRef.current && path === entry.path) {
+    const unsubscribe = subscribeThumbnailPath(entry.path, (_path, thumbnailPath) => {
+      if (isMountedRef.current) {
         setThumbSrc(convertFileSrc(thumbnailPath));
         setIsLoading(false);
         setHasError(false);

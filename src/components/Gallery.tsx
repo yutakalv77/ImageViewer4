@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -37,7 +37,7 @@ interface GalleryProps {
   onUpdateThumbnailSize: (delta: number) => void;
 }
 
-export function Gallery({ 
+export const Gallery = React.memo(function Gallery({ 
   currentPath,
   displayEntries,
   loading,
@@ -357,4 +357,4 @@ export function Gallery({
       )}
     </div>
   );
-}
+});

@@ -55,4 +55,24 @@ describe('useNavigationHistory', () => {
     expect(result.current.backStack).toEqual(['/path/1']);
     expect(result.current.forwardStack).toEqual([]);
   });
+
+  it('should not return duplicate paths when popBack is called consecutively before re-render', () => {
+    const { result } = renderHook(() => useNavigationHistory());
+
+    act(() => {
+      result.current.pushToHistory('/path/1');
+      result.current.pushToHistory('/path/2');
+    });
+
+    let first: string | null = null;
+    let second: string | null = null;
+    act(() => {
+      first = result.current.popBack('/path/3');
+      second = result.current.popBack('/path/2');
+    });
+
+    expect(first).toBe('/path/2');
+    expect(second).toBe('/path/1');
+    expect(result.current.backStack).toEqual([]);
+  });
 });

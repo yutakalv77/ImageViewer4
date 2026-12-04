@@ -29,8 +29,8 @@ export function useFileSystem() {
   /**
    * Internal helper to update state only if the load ID matches the latest one.
    */
-  const updateStateIfLatest = useCallback((loadId: number, updates: { entries?: EntryItem[], path?: string, error?: string | null }) => {
-    if (loadId !== lastLoadIdRef.current) return;
+  const updateStateIfLatest = useCallback((loadId: number, updates: { entries?: EntryItem[], path?: string, error?: string | null }): boolean => {
+    if (loadId !== lastLoadIdRef.current) return false;
     
     if (updates.entries !== undefined) setEntries(updates.entries);
     if (updates.path !== undefined) {
@@ -41,18 +41,24 @@ export function useFileSystem() {
     }
     if (updates.error !== undefined) setError(updates.error);
     setLoading(false);
+    return true;
   }, []);
 
   const loadDirectory = useCallback(async (path: string, skipHistory = false, maxResults = 50, cliPath = "", navType: NavigationType = "open") => {
     if (!path) return;
 
     const loadId = ++lastLoadIdRef.current;
+    const prevPath = currentPath;
 
-    if (!skipHistory && currentPath && currentPath !== path) {
-      history.pushToHistory(currentPath);
-    }
-
-    prepareScrollForNavigation(path, currentPath, navType);
+    const commitNavigation = (resolvedPath: string, entriesResult: EntryItem[]) => {
+      if (!updateStateIfLatest(loadId, { entries: entriesResult, path: resolvedPath, error: null })) {
+        return;
+      }
+      if (!skipHistory && prevPath && prevPath !== resolvedPath) {
+        history.pushToHistory(prevPath);
+      }
+      prepareScrollForNavigation(resolvedPath, prevPath, navType);
+    };
 
     setLoading(true);
     try {
@@ -60,7 +66,7 @@ export function useFileSystem() {
       if (isEverythingSearchPath(path)) {
         const query = getSearchQuery(path);
         const results: EntryItem[] = await invoke("search_everything", { query, maxResults, cliPath });
-        updateStateIfLatest(loadId, { entries: results, path, error: null });
+        commitNavigation(path, results);
         return;
       }
 
@@ -69,23 +75,23 @@ export function useFileSystem() {
         const query = getSearchQuery(path);
         const root = lastPhysicalPathRef.current;
         if (!root) {
-          updateStateIfLatest(loadId, { entries: [], path, error: null });
+          commitNavigation(path, []);
           return;
         }
         const results: EntryItem[] = await invoke("search_folders", { rootPath: root, query });
-        updateStateIfLatest(loadId, { entries: results, path, error: null });
+        commitNavigation(path, results);
         return;
       }
 
       // 3. Virtual Paths (handled by context for data, but path state is here)
       if (isVirtualPath(path)) {
-        updateStateIfLatest(loadId, { entries: [], path, error: null });
+        commitNavigation(path, []);
         return;
       }
 
       // 4. Physical path
       const result: DirectoryResult = await invoke("get_directory_entries", { path });
-      updateStateIfLatest(loadId, { entries: result.entries, path: result.path, error: null });
+      commitNavigation(result.path, result.entries);
     } catch (e: any) {
       updateStateIfLatest(loadId, { error: e instanceof Error ? e.message : String(e) });
     }

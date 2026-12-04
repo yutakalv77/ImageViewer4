@@ -14,6 +14,7 @@ export interface UseViewerOverlayEventsOptions {
   onClose: () => void;
   onNext: () => void;
   onPrev: () => void;
+  sharedClickTimerRef?: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
   magnifier: {
     handleWheel: (e: React.WheelEvent<HTMLDivElement>) => boolean;
     handleMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -43,6 +44,7 @@ export function useViewerOverlayEvents({
   onClose,
   onNext,
   onPrev,
+  sharedClickTimerRef,
   magnifier,
   zoomPan,
 }: UseViewerOverlayEventsOptions): UseViewerOverlayEventsReturn {
@@ -51,16 +53,18 @@ export function useViewerOverlayEvents({
     accumulatedDelta: 0,
     lastInputTime: 0,
   });
-  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickTimerRef = sharedClickTimerRef ?? localClickTimerRef;
 
   // Cleanup pending overlay click timer on unmount
   useEffect(() => {
     return () => {
       if (clickTimerRef.current) {
         clearTimeout(clickTimerRef.current);
+        clickTimerRef.current = null;
       }
     };
-  }, []);
+  }, [clickTimerRef]);
 
   const handleBaseWheel = useCallback(
     (e: React.WheelEvent) => {

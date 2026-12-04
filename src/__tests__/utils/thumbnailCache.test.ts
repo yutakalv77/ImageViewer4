@@ -4,6 +4,7 @@ import {
   setCachedThumbnailPath,
   clearThumbnailMemoryCache,
   subscribeThumbnailCache,
+  subscribeThumbnailPath,
   clearThumbnailCacheListeners,
   extractUncachedImagePaths,
 } from '../../utils/thumbnailCache';
@@ -95,6 +96,34 @@ describe('thumbnailCache utility', () => {
         { name: 'photo2.jpg', path: 'C:/photos/photo2.jpg', is_dir: false, thumbnail_path: 'C:/cache/p2.jpg' },
       ];
       expect(extractUncachedImagePaths(allCached)).toEqual([]);
+    });
+  });
+
+  describe('subscribeThumbnailPath & LRU capacity', () => {
+    it('notifies only listeners subscribed to the matching path', () => {
+      const catListener = vi.fn();
+      const dogListener = vi.fn();
+
+      const unsubCat = subscribeThumbnailPath('C:/photos/cat.jpg', catListener);
+      subscribeThumbnailPath('C:/photos/dog.jpg', dogListener);
+
+      setCachedThumbnailPath('C:/photos/cat.jpg', 'C:/cache/cat.jpg');
+      expect(catListener).toHaveBeenCalledWith('C:/photos/cat.jpg', 'C:/cache/cat.jpg');
+      expect(dogListener).not.toHaveBeenCalled();
+
+      unsubCat();
+      setCachedThumbnailPath('C:/photos/cat.jpg', 'C:/cache/cat2.jpg');
+      expect(catListener).toHaveBeenCalledTimes(1);
+    });
+
+    it('evicts least-recently-used entries when exceeding capacity', () => {
+      for (let i = 0; i < 5005; i++) {
+        setCachedThumbnailPath(`C:/photos/img_${i}.jpg`, `C:/cache/thumb_${i}.jpg`);
+      }
+
+      expect(getCachedThumbnailPath('C:/photos/img_0.jpg')).toBeUndefined();
+      expect(getCachedThumbnailPath('C:/photos/img_4.jpg')).toBeUndefined();
+      expect(getCachedThumbnailPath('C:/photos/img_5004.jpg')).toBe('C:/cache/thumb_5004.jpg');
     });
   });
 });

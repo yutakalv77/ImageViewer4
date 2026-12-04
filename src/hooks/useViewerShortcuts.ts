@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { isTargetEditable } from "../utils/domUtils";
 
 export interface ViewerShortcutActions {
@@ -46,7 +46,9 @@ export interface UseViewerShortcutsOptions {
  * Pure handler for keyboard shortcut events in ImageViewer
  */
 export function processViewerKeyDown(
-  e: Pick<KeyboardEvent, "key" | "code" | "altKey" | "ctrlKey" | "shiftKey" | "preventDefault" | "stopPropagation">,
+  e: Pick<KeyboardEvent, "key" | "code" | "altKey" | "ctrlKey" | "shiftKey" | "preventDefault" | "stopPropagation"> & {
+    stopImmediatePropagation?: () => void;
+  },
   options: {
     readingDirection: "rtl" | "ltr";
     canRename: boolean;
@@ -89,6 +91,9 @@ export function processViewerKeyDown(
   if (e.key === "Escape") {
     e.preventDefault();
     e.stopPropagation();
+    if (typeof e.stopImmediatePropagation === "function") {
+      e.stopImmediatePropagation();
+    }
     if (magnifier.isMagnifierActive) {
       magnifier.setMagnifierActive(false);
     } else if (zoomPan.isZoomed) {
@@ -119,19 +124,14 @@ export function processViewerKeyDown(
         return true;
       }
     } else if (e.shiftKey) {
-      if (isNumpadAdd || e.code === "Equal" || e.key === "*" || e.code === "BracketRight") {
+      if (isNumpadAdd || e.key === "+" || e.code === "Equal" || e.key === "*" || e.code === "BracketRight") {
         e.preventDefault();
         magnifier.increaseLensSize();
         return true;
       }
-      if (isMinusKey || isNumpadSubtract || e.key === "_" || (e.code === "Minus" && e.key === "=")) {
+      if (isMinusKey || isNumpadSubtract || e.key === "_") {
         e.preventDefault();
         magnifier.decreaseLensSize();
-        return true;
-      }
-      if (isPlusKey) {
-        e.preventDefault();
-        magnifier.zoomIn();
         return true;
       }
     } else {
@@ -214,21 +214,29 @@ export function useViewerShortcuts({
   canDelete,
   actions,
 }: UseViewerShortcutsOptions): void {
+  const latestOptionsRef = useRef({
+    readingDirection,
+    canRename,
+    canDelete,
+    actions,
+  });
+  latestOptionsRef.current = {
+    readingDirection,
+    canRename,
+    canDelete,
+    actions,
+  };
+
   useEffect(() => {
     if (!isOpen || isRenameOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isTargetEditable(e.target)) return;
 
-      processViewerKeyDown(e, {
-        readingDirection,
-        canRename,
-        canDelete,
-        actions,
-      });
+      processViewerKeyDown(e, latestOptionsRef.current);
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, isRenameOpen, readingDirection, canRename, canDelete, actions]);
+  }, [isOpen, isRenameOpen]);
 }

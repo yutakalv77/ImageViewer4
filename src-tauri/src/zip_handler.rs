@@ -1,11 +1,95 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use crate::EntryItem;
 
 /// Separator for virtual ZIP paths: `{zip_file_path}::{inner_path}`
 pub const ZIP_PATH_SEPARATOR: &str = "::";
+
+/// Maximum uncompressed size allowed when reading a single ZIP entry (256 MiB).
+pub const MAX_ZIP_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+/// Maximum initial Vec pre-allocation when reading a ZIP entry (16 MiB).
+const MAX_INITIAL_ZIP_CAP: u64 = 16 * 1024 * 1024;
+const MAX_CACHED_ZIP_INDICES: usize = 32;
+
+struct CachedZipIndex {
+    size: Option<u64>,
+    modified: Option<u64>,
+    exact_map: HashMap<String, usize>,
+    lower_map: HashMap<String, usize>,
+}
+
+struct ZipIndexCache {
+    order: VecDeque<PathBuf>,
+    entries: HashMap<PathBuf, CachedZipIndex>,
+}
+
+impl ZipIndexCache {
+    fn new() -> Self {
+        Self {
+            order: VecDeque::new(),
+            entries: HashMap::new(),
+        }
+    }
+
+    fn get(&self, path: &Path, size: Option<u64>, modified: Option<u64>, normalized_target: &str) -> Option<usize> {
+        let cached = self.entries.get(path)?;
+        if cached.size != size || cached.modified != modified {
+            return None;
+        }
+        if let Some(&idx) = cached.exact_map.get(normalized_target) {
+            return Some(idx);
+        }
+        let lower_target = normalized_target.to_lowercase();
+        cached.lower_map.get(&lower_target).copied()
+    }
+
+    fn insert(&mut self, path: PathBuf, index: CachedZipIndex) {
+        if !self.entries.contains_key(&path) {
+            if self.order.len() >= MAX_CACHED_ZIP_INDICES {
+                if let Some(oldest) = self.order.pop_front() {
+                    self.entries.remove(&oldest);
+                }
+            }
+            self.order.push_back(path.clone());
+        }
+        self.entries.insert(path, index);
+    }
+}
+
+fn zip_index_cache() -> &'static Mutex<ZipIndexCache> {
+    static CACHE: OnceLock<Mutex<ZipIndexCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(ZipIndexCache::new()))
+}
+
+/// Reads an entry's bytes with an explicit upper bound to prevent OOM / ZIP bomb panics.
+fn read_entry_bytes_bounded<R: Read>(entry: &mut zip::read::ZipFile<'_, R>, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let declared_size = entry.size();
+    if declared_size > max_bytes {
+        return Err(format!(
+            "ZIP entry exceeds maximum allowed size ({} > {} bytes)",
+            declared_size, max_bytes
+        ));
+    }
+
+    let initial_cap = declared_size.min(MAX_INITIAL_ZIP_CAP) as usize;
+    let mut bytes = Vec::with_capacity(initial_cap);
+    entry
+        .take(max_bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Failed to read ZIP entry: {}", e))?;
+
+    if bytes.len() as u64 > max_bytes {
+        return Err(format!(
+            "ZIP entry uncompressed data exceeds maximum allowed size ({} bytes)",
+            max_bytes
+        ));
+    }
+
+    Ok(bytes)
+}
 
 /// Checks if a file path has a ZIP or CBZ extension.
 pub fn is_zip_file(path: &Path) -> bool {
@@ -72,13 +156,14 @@ pub fn guess_image_mime(name: &str) -> &'static str {
         .unwrap_or_default();
     
     match ext.as_str() {
-        "jpg" | "jpeg" => "image/jpeg",
+        "jpg" | "jpeg" | "jfif" => "image/jpeg",
         "png" => "image/png",
         "gif" => "image/gif",
         "webp" => "image/webp",
         "bmp" => "image/bmp",
         "ico" => "image/x-icon",
         "tiff" | "tif" => "image/tiff",
+        "avif" => "image/avif",
         "svg" => "image/svg+xml",
         _ => "application/octet-stream",
     }
@@ -186,6 +271,57 @@ pub fn find_entry_index<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R
     case_insensitive_match
 }
 
+fn find_or_build_entry_index<R: Read + std::io::Seek>(
+    zip_path: &Path,
+    archive: &mut zip::ZipArchive<R>,
+    target_path: &str,
+) -> Option<usize> {
+    let normalized_target = target_path.trim_matches(['/', '\\']).replace('\\', "/");
+    let (zip_size, zip_modified, _) = crate::get_path_metadata(zip_path);
+
+    if let Ok(cache) = zip_index_cache().lock() {
+        if let Some(idx) = cache.get(zip_path, zip_size, zip_modified, &normalized_target) {
+            return Some(idx);
+        }
+    }
+
+    let mut exact_map = HashMap::with_capacity(archive.len());
+    let mut lower_map = HashMap::with_capacity(archive.len());
+    for i in 0..archive.len() {
+        if let Ok(entry) = archive.by_index(i) {
+            if entry.is_dir() {
+                continue;
+            }
+            let decoded = decode_entry_name(entry.name_raw()).replace('\\', "/");
+            let normalized_decoded = decoded.trim_matches(['/', '\\']).to_string();
+            if !normalized_decoded.is_empty() {
+                let lower = normalized_decoded.to_lowercase();
+                exact_map.entry(normalized_decoded).or_insert(i);
+                lower_map.entry(lower).or_insert(i);
+            }
+        }
+    }
+
+    let found = exact_map
+        .get(&normalized_target)
+        .copied()
+        .or_else(|| lower_map.get(&normalized_target.to_lowercase()).copied());
+
+    if let Ok(mut cache) = zip_index_cache().lock() {
+        cache.insert(
+            zip_path.to_path_buf(),
+            CachedZipIndex {
+                size: zip_size,
+                modified: zip_modified,
+                exact_map,
+                lower_map,
+            },
+        );
+    }
+
+    found
+}
+
 /// Lists entries inside a ZIP file under the specified sub-directory.
 /// Recreates directory hierarchy similar to filesystem reading.
 pub fn list_zip_entries(
@@ -206,10 +342,22 @@ pub fn list_zip_entries(
 
     let mut direct_dirs = BTreeSet::new();
     let mut direct_files = Vec::new();
+    let mut exact_map = HashMap::with_capacity(archive.len());
+    let mut lower_map = HashMap::with_capacity(archive.len());
 
     for i in 0..archive.len() {
         let entry = archive.by_index(i).map_err(|e| format!("Failed to read entry {}: {}", i, e))?;
-        let entry_name = decode_entry_name(entry.name_raw()).replace('\\', "/");
+        let raw_entry_name = decode_entry_name(entry.name_raw()).replace('\\', "/");
+        let entry_name = raw_entry_name.trim_start_matches('/');
+
+        if !entry.is_dir() {
+            let normalized_full = entry_name.trim_end_matches('/');
+            if !normalized_full.is_empty() {
+                let lower = normalized_full.to_lowercase();
+                exact_map.entry(normalized_full.to_string()).or_insert(i);
+                lower_map.entry(lower).or_insert(i);
+            }
+        }
 
         // Filter for items inside the requested sub_dir
         if !prefix.is_empty() && !entry_name.starts_with(&prefix) {
@@ -217,7 +365,7 @@ pub fn list_zip_entries(
         }
 
         let rel_name = if prefix.is_empty() {
-            &entry_name[..]
+            entry_name
         } else {
             &entry_name[prefix.len()..]
         };
@@ -268,6 +416,24 @@ pub fn list_zip_entries(
     // Sort direct files naturally
     direct_files.sort_by(|(a, _, _), (b, _, _)| natural_cmp(a, b));
 
+    let (zip_size, zip_modified, _) = if cache_dir.is_some() || !exact_map.is_empty() {
+        crate::get_path_metadata(zip_path)
+    } else {
+        (None, None, None)
+    };
+
+    if let Ok(mut cache) = zip_index_cache().lock() {
+        cache.insert(
+            zip_path.to_path_buf(),
+            CachedZipIndex {
+                size: zip_size,
+                modified: zip_modified,
+                exact_map,
+                lower_map,
+            },
+        );
+    }
+
     // Add image files
     for (file_name, size, modified) in direct_files {
 
@@ -278,9 +444,15 @@ pub fn list_zip_entries(
         };
         let full_virtual_path = make_zip_path(zip_path, &inner_file_path);
 
-        // Check thumbnail cache if available
+        // Check thumbnail cache if available (reusing zip metadata fetched once outside the loop)
         let thumbnail_path = cache_dir.and_then(|cdir| {
-            crate::thumbnail::get_cached_zip_thumbnail_path(cdir, zip_path, &inner_file_path)
+            crate::thumbnail::get_cached_thumbnail_path(
+                cdir,
+                Path::new(&full_virtual_path),
+                zip_modified,
+                zip_size,
+                crate::thumbnail::DEFAULT_THUMBNAIL_MAX_SIZE,
+            )
         }).map(|p| p.to_string_lossy().to_string());
 
         result.push(EntryItem {
@@ -304,7 +476,7 @@ pub fn read_zip_entry_bytes(zip_path: &Path, inner_path: &str) -> Result<(Vec<u8
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
 
     let normalized_inner = inner_path.trim_matches(['/', '\\']).replace('\\', "/");
-    let entry_idx = find_entry_index(&mut archive, &normalized_inner).ok_or_else(|| {
+    let entry_idx = find_or_build_entry_index(zip_path, &mut archive, &normalized_inner).ok_or_else(|| {
         format!("File '{}' not found in ZIP archive", normalized_inner)
     })?;
 
@@ -312,8 +484,7 @@ pub fn read_zip_entry_bytes(zip_path: &Path, inner_path: &str) -> Result<(Vec<u8
         format!("Failed to open entry {}: {}", entry_idx, e)
     })?;
 
-    let mut bytes = Vec::with_capacity(entry.size() as usize);
-    entry.read_to_end(&mut bytes).map_err(|e| format!("Failed to read ZIP entry: {}", e))?;
+    let bytes = read_entry_bytes_bounded(&mut entry, MAX_ZIP_ENTRY_BYTES)?;
 
     let mime = guess_image_mime(&normalized_inner);
     Ok((bytes, mime))
@@ -338,24 +509,24 @@ pub fn read_first_image_bytes(zip_path: &Path) -> Result<(Vec<u8>, String, &'sta
         return Err("No supported images found in ZIP archive".to_string());
     }
 
-    image_candidates.sort_by(|(_, a), (_, b)| {
-        let score_a = cover_priority_score(a);
-        let score_b = cover_priority_score(b);
-        if score_a != score_b {
-            score_a.cmp(&score_b)
-        } else {
-            natural_cmp(a, b)
-        }
-    });
-
-    let (first_idx, first_name) = &image_candidates[0];
+    let (first_idx, first_name) = image_candidates
+        .iter()
+        .min_by(|(_, a), (_, b)| {
+            let score_a = cover_priority_score(a);
+            let score_b = cover_priority_score(b);
+            if score_a != score_b {
+                score_a.cmp(&score_b)
+            } else {
+                natural_cmp(a, b)
+            }
+        })
+        .ok_or_else(|| "No supported images found in ZIP archive".to_string())?;
 
     let mut entry = archive.by_index(*first_idx).map_err(|e| {
         format!("Failed to open first image entry at index {}: {}", first_idx, e)
     })?;
 
-    let mut bytes = Vec::with_capacity(entry.size() as usize);
-    entry.read_to_end(&mut bytes).map_err(|e| format!("Failed to read first image: {}", e))?;
+    let bytes = read_entry_bytes_bounded(&mut entry, MAX_ZIP_ENTRY_BYTES)?;
 
     let mime = guess_image_mime(first_name);
     Ok((bytes, first_name.clone(), mime))
@@ -509,5 +680,61 @@ mod tests {
         let (img_bytes, mime) = read_zip_entry_bytes(p, &cover_name).unwrap();
         assert_eq!(img_bytes.len(), cover_bytes.len());
         assert_eq!(mime, cover_mime);
+    }
+
+    #[test]
+    fn test_read_entry_bytes_bounded_rejects_oversized() {
+        use std::io::{Cursor, Write};
+        use zip::write::SimpleFileOptions;
+
+        let buf = Vec::new();
+        let mut writer = zip::ZipWriter::new(Cursor::new(buf));
+        writer.start_file("big.png", SimpleFileOptions::default()).unwrap();
+        writer.write_all(&[1u8; 64]).unwrap();
+        let cursor = writer.finish().unwrap();
+
+        let mut archive = zip::ZipArchive::new(Cursor::new(cursor.into_inner())).unwrap();
+        {
+            let mut entry = archive.by_index(0).unwrap();
+            let err = read_entry_bytes_bounded(&mut entry, 32).unwrap_err();
+            assert!(err.contains("exceeds maximum allowed size"));
+        }
+
+        let mut entry_ok = archive.by_index(0).unwrap();
+        let bytes = read_entry_bytes_bounded(&mut entry_ok, 64).unwrap();
+        assert_eq!(bytes.len(), 64);
+    }
+
+    #[test]
+    fn test_list_zip_entries_leading_slash_and_natural_sort() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+
+        let temp_dir = std::env::temp_dir().join("iv_test_zip_leading_slash");
+        let _ = std::fs::create_dir_all(&temp_dir);
+        let zip_path = temp_dir.join("leading.zip");
+
+        {
+            let file = File::create(&zip_path).unwrap();
+            let mut writer = zip::ZipWriter::new(file);
+            writer.start_file("/folder/10.jpg", SimpleFileOptions::default()).unwrap();
+            writer.write_all(b"10").unwrap();
+            writer.start_file("/folder/2.jpg", SimpleFileOptions::default()).unwrap();
+            writer.write_all(b"2").unwrap();
+            writer.finish().unwrap();
+        }
+
+        let root_entries = list_zip_entries(&zip_path, "", None).unwrap();
+        assert_eq!(root_entries.len(), 1);
+        assert_eq!(root_entries[0].name, "folder");
+        assert!(root_entries[0].is_dir);
+
+        let folder_entries = list_zip_entries(&zip_path, "folder", None).unwrap();
+        assert_eq!(folder_entries.len(), 2);
+        assert_eq!(folder_entries[0].name, "2.jpg");
+        assert_eq!(folder_entries[1].name, "10.jpg");
+
+        let _ = std::fs::remove_file(&zip_path);
+        let _ = std::fs::remove_dir(&temp_dir);
     }
 }

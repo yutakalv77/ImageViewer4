@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from "react";
 import { ViewerState } from "../types";
 import { useImageTransform } from "../hooks/useImageTransform";
 import { ImageTransform } from "../utils/transformUtils";
@@ -50,48 +50,72 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [selectedInfoPath, setSelectedInfoPath] = useState<string | null>(null);
   const transform = useImageTransform();
   const [zoomControls, setZoomControls] = useState<ZoomControls | null>(null);
+  const zoomControlsRef = useRef<ZoomControls | null>(null);
 
   const registerZoomControls = useCallback((controls: ZoomControls | null) => {
+    zoomControlsRef.current = controls;
     setZoomControls(controls);
   }, []);
 
   const zoomActualSize = useCallback(() => {
-    zoomControls?.zoomActualSize();
-  }, [zoomControls]);
+    zoomControlsRef.current?.zoomActualSize();
+  }, []);
 
   const zoomFit = useCallback(() => {
-    zoomControls?.zoomFit();
-  }, [zoomControls]);
+    zoomControlsRef.current?.zoomFit();
+  }, []);
+
+  const value = useMemo(() => ({
+    viewerState,
+    setViewerState,
+    isFavoritesOpen,
+    setIsFavoritesOpen,
+    isIntervalDialogOpen,
+    setIsIntervalDialogOpen,
+    isSettingsOpen,
+    setIsSettingsOpen,
+    activeSettingsTab,
+    setActiveSettingsTab,
+    persistentError,
+    setPersistentError,
+    selectedInfoPath,
+    setSelectedInfoPath,
+    imageTransform: transform.transform,
+    isTransformed: transform.isTransformed,
+    transformCount: transform.transformCount,
+    rotateClockwise: transform.rotateClockwise,
+    rotateCounterClockwise: transform.rotateCounterClockwise,
+    toggleFlipH: transform.toggleFlipH,
+    toggleFlipV: transform.toggleFlipV,
+    resetTransform: transform.resetTransform,
+    zoomControls,
+    registerZoomControls,
+    zoomActualSize,
+    zoomFit,
+  }), [
+    viewerState,
+    isFavoritesOpen,
+    isIntervalDialogOpen,
+    isSettingsOpen,
+    activeSettingsTab,
+    persistentError,
+    selectedInfoPath,
+    transform.transform,
+    transform.isTransformed,
+    transform.transformCount,
+    transform.rotateClockwise,
+    transform.rotateCounterClockwise,
+    transform.toggleFlipH,
+    transform.toggleFlipV,
+    transform.resetTransform,
+    zoomControls,
+    registerZoomControls,
+    zoomActualSize,
+    zoomFit,
+  ]);
 
   return (
-    <UIContext.Provider value={{
-      viewerState,
-      setViewerState,
-      isFavoritesOpen,
-      setIsFavoritesOpen,
-      isIntervalDialogOpen,
-      setIsIntervalDialogOpen,
-      isSettingsOpen,
-      setIsSettingsOpen,
-      activeSettingsTab,
-      setActiveSettingsTab,
-      persistentError,
-      setPersistentError,
-      selectedInfoPath,
-      setSelectedInfoPath,
-      imageTransform: transform.transform,
-      isTransformed: transform.isTransformed,
-      transformCount: transform.transformCount,
-      rotateClockwise: transform.rotateClockwise,
-      rotateCounterClockwise: transform.rotateCounterClockwise,
-      toggleFlipH: transform.toggleFlipH,
-      toggleFlipV: transform.toggleFlipV,
-      resetTransform: transform.resetTransform,
-      zoomControls,
-      registerZoomControls,
-      zoomActualSize,
-      zoomFit,
-    }}>
+    <UIContext.Provider value={value}>
       {children}
     </UIContext.Provider>
   );

@@ -153,6 +153,10 @@ function App() {
     }
   }, [images, viewerState.isOpen, viewerState.currentIndex, closeViewer, setViewerState]);
 
+  const handleCloseInfoModal = useCallback(() => {
+    setSelectedInfoPath(null);
+  }, [setSelectedInfoPath]);
+
   // Initialize App Events (Shortcut keys, Mouse buttons)
   useAppEvents({
     closeViewer,
@@ -163,13 +167,15 @@ function App() {
     onUpdateViewMode: updateViewMode,
     onSetIsSettingsOpen: setIsSettingsOpen,
     onSetIsFavoritesOpen: setIsFavoritesOpen,
-    onSetIsIntervalDialogOpen: setIsIntervalDialogOpen
+    onSetIsIntervalDialogOpen: setIsIntervalDialogOpen,
+    onCloseInfoModal: handleCloseInfoModal,
   }, {
     isViewerOpen: viewerState.isOpen,
     viewMode,
     isSettingsOpen,
     isFavoritesOpen,
-    isIntervalDialogOpen
+    isIntervalDialogOpen,
+    selectedInfoPath,
   });
 
   // Handle Startup Path
@@ -264,6 +270,14 @@ function App() {
     setViewerState(prev => ({ ...prev, currentIndex: safeIndex }));
   }, [images.length, setViewerState]);
 
+  const handleRenameEntry = useCallback(async (oldPath: string, newName: string) => {
+    await renameEntry(oldPath, newName, currentPath);
+  }, [renameEntry, currentPath]);
+
+  const handleDeleteEntry = useCallback(async (path: string) => {
+    return await trashEntry(path, currentPath, { confirmDelete });
+  }, [trashEntry, currentPath, confirmDelete]);
+
   return (
     <div className={`app-container ${background?.path ? "has-background" : ""} ${isFullscreen ? "is-fullscreen" : ""} ${!isMenuBarPinned ? "is-menubar-unpinned" : ""}`}>
       {!isFullscreen && <ResizeHandles />}
@@ -324,12 +338,8 @@ function App() {
           scrollTarget={scrollTarget}
           onSaveScrollPosition={saveScrollPosition}
           onEntryClick={handleEntryClick}
-          onRenameEntry={async (oldPath, newName) => {
-            await renameEntry(oldPath, newName, currentPath);
-          }}
-          onDeleteEntry={async (path) => {
-            return await trashEntry(path, currentPath, { confirmDelete });
-          }}
+          onRenameEntry={handleRenameEntry}
+          onDeleteEntry={handleDeleteEntry}
           onToggleFavorite={toggleFavorite}
           onUpdateBackground={updateBackground}
           onShowInfo={setSelectedInfoPath}
@@ -350,12 +360,8 @@ function App() {
           onNavigate={onNavigateViewer}
           onShowInfo={setSelectedInfoPath}
           onManualInteraction={stopTimer}
-          onRenameImage={async (oldPath, newName) => {
-            await renameEntry(oldPath, newName, currentPath);
-          }}
-          onDeleteImage={async (path) => {
-            return await trashEntry(path, currentPath, { confirmDelete });
-          }}
+          onRenameImage={handleRenameEntry}
+          onDeleteImage={handleDeleteEntry}
         />
 
       </ErrorBoundary>

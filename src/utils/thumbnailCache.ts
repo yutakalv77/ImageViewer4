@@ -2,25 +2,53 @@ import { EntryItem } from "../types";
 
 export type ThumbnailCacheListener = (path: string, thumbnailPath: string) => void;
 
-/**
- * In-memory cache for fast $O(1)$ thumbnail path lookup and cross-component synchronization.
- */
-const thumbnailMemoryCache = new Map<string, string>();
-const cacheListeners = new Set<ThumbnailCacheListener>();
+const MAX_MEMORY_CACHE_ENTRIES = 5000;
 
 /**
- * Gets a cached thumbnail path for the given original image path.
+ * In-memory LRU cache for fast $O(1)$ thumbnail path lookup and cross-component synchronization.
+ */
+const thumbnailMemoryCache = new Map<string, string>();
+const globalCacheListeners = new Set<ThumbnailCacheListener>();
+const pathCacheListeners = new Map<string, Set<ThumbnailCacheListener>>();
+
+/**
+ * Gets a cached thumbnail path for the given original image path (updating LRU recency).
  */
 export function getCachedThumbnailPath(path: string): string | undefined {
-  return thumbnailMemoryCache.get(path);
+  const value = thumbnailMemoryCache.get(path);
+  if (value !== undefined) {
+    thumbnailMemoryCache.delete(path);
+    thumbnailMemoryCache.set(path, value);
+  }
+  return value;
 }
 
 /**
- * Sets a cached thumbnail path and notifies all registered subscribers.
+ * Sets a cached thumbnail path (evicting oldest if over capacity) and notifies matching subscribers.
  */
 export function setCachedThumbnailPath(path: string, thumbnailPath: string): void {
+  if (thumbnailMemoryCache.has(path)) {
+    thumbnailMemoryCache.delete(path);
+  } else if (thumbnailMemoryCache.size >= MAX_MEMORY_CACHE_ENTRIES) {
+    const oldestKey = thumbnailMemoryCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      thumbnailMemoryCache.delete(oldestKey);
+    }
+  }
   thumbnailMemoryCache.set(path, thumbnailPath);
-  for (const listener of cacheListeners) {
+
+  const pathSubscribers = pathCacheListeners.get(path);
+  if (pathSubscribers) {
+    for (const listener of pathSubscribers) {
+      try {
+        listener(path, thumbnailPath);
+      } catch (e) {
+        console.error("Error in thumbnail cache listener:", e);
+      }
+    }
+  }
+
+  for (const listener of globalCacheListeners) {
     try {
       listener(path, thumbnailPath);
     } catch (e) {
@@ -30,12 +58,33 @@ export function setCachedThumbnailPath(path: string, thumbnailPath: string): voi
 }
 
 /**
- * Subscribes to new thumbnail cache entries. Returns an unsubscribe function.
+ * Subscribes to thumbnail cache updates for a specific path ($O(1)$ dispatch).
+ */
+export function subscribeThumbnailPath(path: string, listener: ThumbnailCacheListener): () => void {
+  let set = pathCacheListeners.get(path);
+  if (!set) {
+    set = new Set();
+    pathCacheListeners.set(path, set);
+  }
+  set.add(listener);
+  return () => {
+    const currentSet = pathCacheListeners.get(path);
+    if (currentSet) {
+      currentSet.delete(listener);
+      if (currentSet.size === 0) {
+        pathCacheListeners.delete(path);
+      }
+    }
+  };
+}
+
+/**
+ * Subscribes to all new thumbnail cache entries. Returns an unsubscribe function.
  */
 export function subscribeThumbnailCache(listener: ThumbnailCacheListener): () => void {
-  cacheListeners.add(listener);
+  globalCacheListeners.add(listener);
   return () => {
-    cacheListeners.delete(listener);
+    globalCacheListeners.delete(listener);
   };
 }
 
@@ -50,7 +99,8 @@ export function clearThumbnailMemoryCache(): void {
  * Clears all registered cache listeners (primarily for test cleanup).
  */
 export function clearThumbnailCacheListeners(): void {
-  cacheListeners.clear();
+  globalCacheListeners.clear();
+  pathCacheListeners.clear();
 }
 
 /**

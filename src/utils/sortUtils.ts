@@ -1,5 +1,8 @@
 import { EntryItem, FavoriteEntry, FavoriteSortKey, SortBy, SortOrder } from "../types";
 
+const numericCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const baseCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+
 export function getFileExtension(filename: string): string {
   const dotIndex = filename.lastIndexOf(".");
   if (dotIndex === -1 || dotIndex === 0) return "";
@@ -35,7 +38,7 @@ export function sortEntries(
 
     switch (sortBy) {
       case "name": {
-        comparison = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+        comparison = numericCollator.compare(a.name, b.name);
         break;
       }
       case "created": {
@@ -59,7 +62,7 @@ export function sortEntries(
       case "type": {
         const extA = a.is_dir ? "" : getFileExtension(a.name);
         const extB = b.is_dir ? "" : getFileExtension(b.name);
-        comparison = extA.localeCompare(extB, undefined, { sensitivity: "base" });
+        comparison = baseCollator.compare(extA, extB);
         break;
       }
       default:
@@ -68,7 +71,7 @@ export function sortEntries(
 
     // 主ソートキーで同等の場合は名前順でタイブレーク
     if (comparison === 0 && sortBy !== "name") {
-      comparison = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+      comparison = numericCollator.compare(a.name, b.name);
       return comparison;
     }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { readTextFile, writeTextFile, exists, mkdir } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
 import { FavoriteEntry } from "../types";
@@ -6,33 +6,20 @@ import { FavoriteEntry } from "../types";
 export function useFavorites(dataStoragePath: string) {
   const [favorites, setFavorites] = useState<FavoriteEntry[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const loadedStoragePathRef = useRef<string | null>(null);
+  const skipNextSaveRef = useRef(false);
 
-  const getFilePath = useCallback(async () => {
-    return await join(dataStoragePath, "favorites.json");
-  }, [dataStoragePath]);
+  const getFilePath = useCallback(async (targetPath: string) => {
+    return await join(targetPath, "favorites.json");
+  }, []);
 
-  const loadFavorites = useCallback(async () => {
-    if (!dataStoragePath) return;
+  const saveFavorites = useCallback(async (newFavorites: FavoriteEntry[], targetPath: string) => {
+    if (!targetPath) return;
     try {
-      if (!(await exists(dataStoragePath))) {
-        await mkdir(dataStoragePath, { recursive: true });
+      if (!(await exists(targetPath))) {
+        await mkdir(targetPath, { recursive: true });
       }
-      const filePath = await getFilePath();
-      if (await exists(filePath)) {
-        const content = await readTextFile(filePath);
-        const data = JSON.parse(content);
-        setFavorites(data);
-      }
-    } catch (e) {
-      console.error("Failed to load favorites:", e);
-    } finally {
-      setIsLoaded(true);
-    }
-  }, [dataStoragePath, getFilePath]);
-
-  const saveFavorites = useCallback(async (newFavorites: FavoriteEntry[]) => {
-    try {
-      const filePath = await getFilePath();
+      const filePath = await getFilePath(targetPath);
       await writeTextFile(filePath, JSON.stringify(newFavorites, null, 2));
     } catch (e) {
       console.error("Failed to save favorites:", e);
@@ -40,14 +27,59 @@ export function useFavorites(dataStoragePath: string) {
   }, [getFilePath]);
 
   useEffect(() => {
-    if (isLoaded) {
-      saveFavorites(favorites);
+    if (!dataStoragePath) {
+      loadedStoragePathRef.current = null;
+      setIsLoaded(false);
+      return;
     }
-  }, [favorites, isLoaded, saveFavorites]);
+
+    let cancelled = false;
+    loadedStoragePathRef.current = null;
+    setIsLoaded(false);
+
+    const load = async () => {
+      try {
+        if (!(await exists(dataStoragePath))) {
+          await mkdir(dataStoragePath, { recursive: true });
+        }
+        if (cancelled) return;
+        const filePath = await getFilePath(dataStoragePath);
+        if (await exists(filePath)) {
+          const content = await readTextFile(filePath);
+          if (cancelled) return;
+          const data = JSON.parse(content);
+          skipNextSaveRef.current = true;
+          setFavorites(data);
+        } else if (!cancelled) {
+          skipNextSaveRef.current = true;
+          setFavorites([]);
+        }
+      } catch (e) {
+        console.error("Failed to load favorites:", e);
+      } finally {
+        if (!cancelled) {
+          loadedStoragePathRef.current = dataStoragePath;
+          setIsLoaded(true);
+        }
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [dataStoragePath, getFilePath]);
 
   useEffect(() => {
-    loadFavorites();
-  }, [loadFavorites]);
+    if (!isLoaded || loadedStoragePathRef.current !== dataStoragePath) {
+      return;
+    }
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    saveFavorites(favorites, dataStoragePath);
+  }, [favorites, isLoaded, dataStoragePath, saveFavorites]);
 
   const toggleFavorite = useCallback((path: string) => {
     setFavorites(prev => {
@@ -60,9 +92,11 @@ export function useFavorites(dataStoragePath: string) {
     });
   }, []);
 
+  const favoritePathSet = useMemo(() => new Set(favorites.map(f => f.path)), [favorites]);
+
   const isFavorite = useCallback((path: string) => {
-    return favorites.some(f => f.path === path);
-  }, [favorites]);
+    return favoritePathSet.has(path);
+  }, [favoritePathSet]);
 
   const updateAllFavorites = useCallback((newFavorites: FavoriteEntry[]) => {
     setFavorites(newFavorites);

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
+import { clearThumbnailMemoryCache } from "../utils/thumbnailCache";
 
 export interface UseThumbnailCacheResult {
   cacheSize: number | null;
@@ -43,6 +44,7 @@ export function useThumbnailCache(): UseThumbnailCacheResult {
 
       setIsClearing(true);
       await invoke("clear_thumbnail_cache");
+      clearThumbnailMemoryCache();
       await fetchCacheSize();
       return true;
     } catch (e) {

@@ -60,6 +60,7 @@ export function ImageViewer({
 }: ImageViewerProps) {
   const { t } = useTranslation();
   const overlayRef = useRef<HTMLDivElement>(null);
+  const sharedClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
 
@@ -86,7 +87,7 @@ export function ImageViewer({
     resetTransform: localTransform.resetTransform,
   };
 
-  const magnifier = useMagnifier(overlayRef, currentIndex);
+  const magnifier = useMagnifier(overlayRef, currentIndex, imageTransform);
   const zoomPan = useZoomPan({
     containerRef: overlayRef,
     activeKey: currentIndex,
@@ -94,7 +95,7 @@ export function ImageViewer({
   });
 
   const badgeFade = useBadgeFade({
-    triggerKey: `${zoomPan.scale}-${zoomPan.offset.x}-${zoomPan.offset.y}`,
+    triggerKey: zoomPan.scale,
     enabled: zoomPan.isZoomed && !magnifier.isMagnifierActive,
     activeDurationMs: 2000,
     fadeDurationMs: 2000,
@@ -200,6 +201,40 @@ export function ImageViewer({
     }
   }, [canDelete, currentItem, onDeleteImage, images.length, currentIndex, onClose, onNavigate, resetTransform, zoomPan]);
 
+  const handleOpenRename = useCallback(() => setIsRenameOpen(true), []);
+
+  const shortcutActions = useMemo(() => ({
+    handleNext,
+    handlePrev,
+    onOpenRename: handleOpenRename,
+    onDelete: handleDelete,
+    onClose,
+    magnifier,
+    zoomPan,
+    transform: {
+      isTransformed,
+      resetTransform,
+      rotateClockwise,
+      rotateCounterClockwise,
+      toggleFlipH,
+      toggleFlipV,
+    },
+  }), [
+    handleNext,
+    handlePrev,
+    handleOpenRename,
+    handleDelete,
+    onClose,
+    magnifier,
+    zoomPan,
+    isTransformed,
+    resetTransform,
+    rotateClockwise,
+    rotateCounterClockwise,
+    toggleFlipH,
+    toggleFlipV,
+  ]);
+
   // Register keyboard shortcuts
   useViewerShortcuts({
     isOpen,
@@ -207,23 +242,7 @@ export function ImageViewer({
     readingDirection,
     canRename,
     canDelete,
-    actions: {
-      handleNext,
-      handlePrev,
-      onOpenRename: () => setIsRenameOpen(true),
-      onDelete: handleDelete,
-      onClose,
-      magnifier,
-      zoomPan,
-      transform: {
-        isTransformed,
-        resetTransform,
-        rotateClockwise,
-        rotateCounterClockwise,
-        toggleFlipH,
-        toggleFlipV,
-      },
-    },
+    actions: shortcutActions,
   });
 
   // Manage overlay mouse and wheel events
@@ -235,6 +254,7 @@ export function ImageViewer({
     onClose,
     onNext: handleNext,
     onPrev: handlePrev,
+    sharedClickTimerRef,
     magnifier,
     zoomPan,
   });
@@ -249,26 +269,28 @@ export function ImageViewer({
 
   if (!isOpen || !images || images.length === 0 || currentIndex < 0) return null;
 
-  const menuItems = createViewerContextMenuItems({
-    currentItem,
-    t,
-    canRename,
-    canDelete,
-    isZoomed: zoomPan.isZoomed,
-    isTransformed,
-    onShowInfo,
-    onToggleMagnifier: () => magnifier.toggleMagnifier(),
-    onOpenRename: () => setIsRenameOpen(true),
-    onDelete: handleDelete,
-    onActualSize: () => zoomPan.toggleActualSize(),
-    onResetZoom: () => zoomPan.resetZoom(),
-    onRotateCw: rotateClockwise,
-    onRotateCcw: rotateCounterClockwise,
-    onFlipH: toggleFlipH,
-    onFlipV: toggleFlipV,
-    onResetTransform: resetTransform,
-    onClose,
-  });
+  const menuItems = contextMenu
+    ? createViewerContextMenuItems({
+        currentItem,
+        t,
+        canRename,
+        canDelete,
+        isZoomed: zoomPan.isZoomed,
+        isTransformed,
+        onShowInfo,
+        onToggleMagnifier: () => magnifier.toggleMagnifier(),
+        onOpenRename: () => setIsRenameOpen(true),
+        onDelete: handleDelete,
+        onActualSize: () => zoomPan.toggleActualSize(),
+        onResetZoom: () => zoomPan.resetZoom(),
+        onRotateCw: rotateClockwise,
+        onRotateCcw: rotateCounterClockwise,
+        onFlipH: toggleFlipH,
+        onFlipV: toggleFlipV,
+        onResetTransform: resetTransform,
+        onClose,
+      })
+    : [];
 
   return (
     <div
@@ -332,7 +354,9 @@ export function ImageViewer({
         <div
           className={`viewer-zoom-layer ${zoomPan.isDragging ? "is-dragging" : ""}`}
           style={{
-            transform: `translate(${zoomPan.offset.x}px, ${zoomPan.offset.y}px) scale(${zoomPan.scale})`,
+            transform: magnifier.isMagnifierActive
+              ? "none"
+              : `translate(${zoomPan.offset.x}px, ${zoomPan.offset.y}px) scale(${zoomPan.scale})`,
           }}
         >
           {spreadImages.length > 0 ? (
@@ -346,6 +370,7 @@ export function ImageViewer({
                   isMagnifierActive={magnifier.isMagnifierActive}
                   isZoomed={zoomPan.isZoomed}
                   transform={imageTransform}
+                  sharedClickTimerRef={sharedClickTimerRef}
                   onNext={handleNext}
                   onPrev={handlePrev}
                   onDoubleClick={zoomPan.handleDoubleClick}

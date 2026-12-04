@@ -66,4 +66,20 @@ describe("MagnifierLens component", () => {
     expect(img).toBeInTheDocument();
     expect(img).toHaveAttribute("src", defaultProps.imageSrc);
   });
+
+  it("90度回転時は拡大imgの縦横が入れ替わりtransformOriginがcenterになること", () => {
+    render(
+      <MagnifierLens
+        {...defaultProps}
+        zoom={2}
+        imageRect={{ left: 100, top: 50, width: 600, height: 400 }}
+        transform={{ rotation: 90, flipH: false, flipV: false }}
+      />
+    );
+    const img = screen.getByAltText("magnified");
+    expect(img.style.width).toBe("800px");
+    expect(img.style.height).toBe("1200px");
+    expect(img.style.transformOrigin).toBe("center center");
+    expect(img.style.transform).toContain("rotate(90deg)");
+  });
 });

@@ -30,23 +30,33 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
 
-  const fetchInfo = useCallback(async () => {
+  const fetchInfo = useCallback(async (isCancelled?: () => boolean) => {
     try {
       setLoading(true);
       const data = await invoke<ImageInfo>("get_image_info", { 
         path, 
         calculateColors: autoCalculateColors 
       });
-      setInfo(data);
+      if (!isCancelled?.()) {
+        setInfo(data);
+      }
     } catch (err) {
-      console.error("Failed to get image info:", err);
+      if (!isCancelled?.()) {
+        console.error("Failed to get image info:", err);
+      }
     } finally {
-      setLoading(false);
+      if (!isCancelled?.()) {
+        setLoading(false);
+      }
     }
   }, [path, autoCalculateColors]);
 
   useEffect(() => {
-    fetchInfo();
+    let cancelled = false;
+    fetchInfo(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [fetchInfo]);
 
   // Initial centering

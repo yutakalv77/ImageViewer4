@@ -3,6 +3,11 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { useThumbnailCache } from "../../hooks/useThumbnailCache";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
+import {
+  clearThumbnailMemoryCache,
+  getCachedThumbnailPath,
+  setCachedThumbnailPath,
+} from "../../utils/thumbnailCache";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -37,6 +42,9 @@ describe("useThumbnailCache hook", () => {
   });
 
   it("clears cache and refreshes size when confirmation is confirmed", async () => {
+    clearThumbnailMemoryCache();
+    setCachedThumbnailPath("C:/photos/sample.jpg", "C:/cache/sample.jpg");
+
     let size = 2097152;
     (invoke as any).mockImplementation((cmd: string) => {
       if (cmd === "get_thumbnail_cache_size") return Promise.resolve(size);
@@ -67,6 +75,7 @@ describe("useThumbnailCache hook", () => {
       })
     );
     expect(invoke).toHaveBeenCalledWith("clear_thumbnail_cache");
+    expect(getCachedThumbnailPath("C:/photos/sample.jpg")).toBeUndefined();
     expect(success).toBe(true);
     expect(result.current.cacheSize).toBe(0);
   });

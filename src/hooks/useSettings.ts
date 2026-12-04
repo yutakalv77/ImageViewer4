@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { appDataDir } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile, exists, mkdir } from "@tauri-apps/plugin-fs";
@@ -56,7 +56,57 @@ export function useSettings() {
 
 
   const [isLoaded, setIsLoaded] = useState(false);
-  const isInitialMount = useRef(true);
+  const skipNextThumbSaveRef = useRef(true);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const latestSettingsRef = useRef({
+    dataStoragePath,
+    historyRetentionDays,
+    startupFolderType,
+    slideInterval,
+    slideLoop,
+    viewMode,
+    readingDirection,
+    firstPageIsCover,
+    thumbnailSize,
+    autoCalculateColors,
+    language,
+    theme,
+    sortBy,
+    sortOrder,
+    background,
+    everythingEnabled,
+    everythingMaxResults,
+    everythingCliPath,
+    isMenuBarPinned,
+    pageNumberPosition,
+    highPerformanceMode,
+    confirmDelete,
+  });
+  latestSettingsRef.current = {
+    dataStoragePath,
+    historyRetentionDays,
+    startupFolderType,
+    slideInterval,
+    slideLoop,
+    viewMode,
+    readingDirection,
+    firstPageIsCover,
+    thumbnailSize,
+    autoCalculateColors,
+    language,
+    theme,
+    sortBy,
+    sortOrder,
+    background,
+    everythingEnabled,
+    everythingMaxResults,
+    everythingCliPath,
+    isMenuBarPinned,
+    pageNumberPosition,
+    highPerformanceMode,
+    confirmDelete,
+  };
 
   useEffect(() => {
     i18n.changeLanguage(language);
@@ -100,7 +150,10 @@ export function useSettings() {
         if (config.viewMode) setViewMode(config.viewMode);
         if (config.readingDirection) setReadingDirection(config.readingDirection);
         if (config.firstPageIsCover !== undefined) setFirstPageIsCover(config.firstPageIsCover);
-        if (config.thumbnailSize !== undefined) setThumbnailSize(config.thumbnailSize);
+        if (config.thumbnailSize !== undefined) {
+          skipNextThumbSaveRef.current = true;
+          setThumbnailSize(config.thumbnailSize);
+        }
         if (config.autoCalculateColors !== undefined) setAutoCalculateColors(config.autoCalculateColors);
         if (config.language) setLanguage(config.language);
         if (config.theme) setTheme(config.theme);
@@ -131,64 +184,48 @@ export function useSettings() {
     loadSettings();
   }, []);
 
-  const saveSettings = useCallback(async (updates: any) => {
-    try {
-      const appDir = await appDataDir();
-      if (!(await exists(appDir))) {
-        await mkdir(appDir, { recursive: true });
+  const saveSettings = useCallback((updates: Record<string, unknown>) => {
+    const task = saveQueueRef.current.then(async () => {
+      try {
+        const appDir = await appDataDir();
+        if (!(await exists(appDir))) {
+          await mkdir(appDir, { recursive: true });
+        }
+        const configPath = await join(appDir, "config.json");
+
+        let currentConfig: Record<string, unknown> = {};
+        if (await exists(configPath)) {
+          const content = await readTextFile(configPath);
+          currentConfig = JSON.parse(content);
+        }
+
+        const newConfig = {
+          ...currentConfig,
+          ...latestSettingsRef.current,
+          ...updates,
+        };
+
+        await writeTextFile(configPath, JSON.stringify(newConfig, null, 2));
+      } catch (e) {
+        console.error("Failed to save settings:", e);
       }
-      const configPath = await join(appDir, "config.json");
-      
-      let currentConfig: any = {};
-      if (await exists(configPath)) {
-        const content = await readTextFile(configPath);
-        currentConfig = JSON.parse(content);
-      }
+    });
+    saveQueueRef.current = task;
+    return task;
+  }, []);
 
-      const newConfig = {
-        ...currentConfig,
-        dataStoragePath,
-        historyRetentionDays,
-        startupFolderType,
-        slideInterval,
-        slideLoop,
-        viewMode,
-        readingDirection,
-        firstPageIsCover,
-        thumbnailSize,
-        autoCalculateColors,
-        language,
-        theme,
-        sortBy,
-        sortOrder,
-        background,
-        everythingEnabled,
-        everythingMaxResults,
-        everythingCliPath,
-        isMenuBarPinned,
-        pageNumberPosition,
-        highPerformanceMode,
-        confirmDelete,
-        ...updates
-      };
-
-      await writeTextFile(configPath, JSON.stringify(newConfig, null, 2));
-    } catch (e) {
-      console.error("Failed to save settings:", e);
-    }
-  }, [dataStoragePath, historyRetentionDays, startupFolderType, slideInterval, slideLoop, viewMode, readingDirection, firstPageIsCover, thumbnailSize, autoCalculateColors, language, theme, sortBy, sortOrder, background, everythingEnabled, everythingMaxResults, everythingCliPath, isMenuBarPinned, pageNumberPosition, highPerformanceMode, confirmDelete]);
-
-  // Thumbnail size sync with debounce
+  // Thumbnail size sync with debounce (only after initial load and user changes)
   useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
+    if (!isLoaded) return;
+    if (skipNextThumbSaveRef.current) {
+      skipNextThumbSaveRef.current = false;
       return;
     }
     const timer = setTimeout(() => {
       saveSettings({ thumbnailSize });
     }, 500);
     return () => clearTimeout(timer);
-  }, [thumbnailSize, saveSettings]);
+  }, [thumbnailSize, isLoaded, saveSettings]);
 
   const updateEverythingCliPath = useCallback(async (path: string) => {
     setEverythingCliPath(path);
@@ -227,10 +264,10 @@ export function useSettings() {
   }, [saveSettings]);
 
   const toggleSlideLoop = useCallback(async () => {
-    const newVal = !slideLoop;
+    const newVal = !latestSettingsRef.current.slideLoop;
     setSlideLoop(newVal);
     await saveSettings({ slideLoop: newVal });
-  }, [slideLoop, saveSettings]);
+  }, [saveSettings]);
 
   const updateViewMode = useCallback(async (mode: "single" | "spread") => {
     setViewMode(mode);
@@ -243,16 +280,18 @@ export function useSettings() {
   }, [saveSettings]);
 
   const toggleFirstPageIsCover = useCallback(async () => {
-    const newVal = !firstPageIsCover;
+    const newVal = !latestSettingsRef.current.firstPageIsCover;
     setFirstPageIsCover(newVal);
     await saveSettings({ firstPageIsCover: newVal });
-  }, [firstPageIsCover, saveSettings]);
+  }, [saveSettings]);
 
   const updateThumbnailSize = useCallback((delta: number) => {
+    skipNextThumbSaveRef.current = false;
     setThumbnailSize(prev => Math.max(THUMBNAIL_SIZE_MIN, Math.min(THUMBNAIL_SIZE_MAX, prev + delta)));
   }, []);
 
   const resetThumbnailSize = useCallback(() => {
+    skipNextThumbSaveRef.current = false;
     setThumbnailSize(THUMBNAIL_SIZE_DEFAULT);
   }, []);
 
@@ -272,10 +311,10 @@ export function useSettings() {
   }, [saveSettings]);
 
   const updateBackground = useCallback(async (updates: Partial<BackgroundSettings>) => {
-    const newBg = { ...background, ...updates };
+    const newBg = { ...latestSettingsRef.current.background, ...updates };
     setBackground(newBg);
     await saveSettings({ background: newBg });
-  }, [background, saveSettings]);
+  }, [saveSettings]);
 
   const updateSortBy = useCallback(async (by: SortBy) => {
     setSortBy(by);
@@ -313,11 +352,9 @@ export function useSettings() {
   }, [updateBackground]);
 
   const toggleMenuBarPinned = useCallback(() => {
-    setIsMenuBarPinned(prev => {
-      const next = !prev;
-      saveSettings({ isMenuBarPinned: next });
-      return next;
-    });
+    const next = !latestSettingsRef.current.isMenuBarPinned;
+    setIsMenuBarPinned(next);
+    saveSettings({ isMenuBarPinned: next });
   }, [saveSettings]);
 
   const updateMenuBarPinned = useCallback((pinned: boolean) => {
@@ -340,7 +377,7 @@ export function useSettings() {
     await saveSettings({ confirmDelete: enabled });
   }, [saveSettings]);
 
-  return {
+  return useMemo(() => ({
     isLoaded,
     dataStoragePath,
     changeStoragePath,
@@ -390,5 +427,54 @@ export function useSettings() {
     confirmDelete,
     updateConfirmDelete,
     pickBackgroundImage
-  };
+  }), [
+    isLoaded,
+    dataStoragePath,
+    changeStoragePath,
+    historyRetentionDays,
+    updateHistoryRetention,
+    startupFolderType,
+    updateStartupFolderType,
+    slideInterval,
+    updateSlideInterval,
+    slideLoop,
+    toggleSlideLoop,
+    viewMode,
+    updateViewMode,
+    readingDirection,
+    updateReadingDirection,
+    firstPageIsCover,
+    toggleFirstPageIsCover,
+    thumbnailSize,
+    updateThumbnailSize,
+    resetThumbnailSize,
+    autoCalculateColors,
+    updateAutoCalculateColors,
+    language,
+    updateLanguage,
+    theme,
+    updateTheme,
+    sortBy,
+    updateSortBy,
+    sortOrder,
+    updateSortOrder,
+    background,
+    updateBackground,
+    everythingEnabled,
+    updateEverythingEnabled,
+    everythingMaxResults,
+    updateEverythingMaxResults,
+    everythingCliPath,
+    updateEverythingCliPath,
+    isMenuBarPinned,
+    toggleMenuBarPinned,
+    updateMenuBarPinned,
+    pageNumberPosition,
+    updatePageNumberPosition,
+    highPerformanceMode,
+    updateHighPerformanceMode,
+    confirmDelete,
+    updateConfirmDelete,
+    pickBackgroundImage
+  ]);
 }

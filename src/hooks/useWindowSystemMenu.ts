@@ -19,7 +19,7 @@ export interface UseWindowSystemMenuResult {
  */
 export function useWindowSystemMenu(): UseWindowSystemMenuResult {
   const { t } = useTranslation();
-  const { isMaximized, appWindow } = useWindow();
+  const { isMaximized, toggleMaximize, appWindow } = useWindow();
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
 
   const closeMenu = useCallback(() => {
@@ -28,14 +28,16 @@ export function useWindowSystemMenu(): UseWindowSystemMenuResult {
 
   const handleRestore = useCallback(async () => {
     try {
-      if (appWindow.unmaximize) {
+      if (isMaximized) {
+        await toggleMaximize();
+      } else if (appWindow.unmaximize) {
         await appWindow.unmaximize();
       }
     } catch (err) {
       console.error("Failed to unmaximize window:", err);
     }
     closeMenu();
-  }, [appWindow, closeMenu]);
+  }, [isMaximized, toggleMaximize, appWindow, closeMenu]);
 
   const handleMove = useCallback(async () => {
     closeMenu();
@@ -72,14 +74,16 @@ export function useWindowSystemMenu(): UseWindowSystemMenuResult {
 
   const handleMaximize = useCallback(async () => {
     try {
-      if (appWindow.maximize) {
+      if (!isMaximized) {
+        await toggleMaximize();
+      } else if (appWindow.maximize) {
         await appWindow.maximize();
       }
     } catch (err) {
       console.error("Failed to maximize window:", err);
     }
     closeMenu();
-  }, [appWindow, closeMenu]);
+  }, [isMaximized, toggleMaximize, appWindow, closeMenu]);
 
   const handleClose = useCallback(async () => {
     closeMenu();

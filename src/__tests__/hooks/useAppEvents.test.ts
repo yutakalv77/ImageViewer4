@@ -13,6 +13,7 @@ describe("useAppEvents hook", () => {
     onSetIsSettingsOpen: vi.fn(),
     onSetIsFavoritesOpen: vi.fn(),
     onSetIsIntervalDialogOpen: vi.fn(),
+    onCloseInfoModal: vi.fn(),
   });
 
   const defaultState = {
@@ -100,5 +101,19 @@ describe("useAppEvents hook", () => {
     expect(handlers.onGoUp).not.toHaveBeenCalled();
     expect(handlers.closeViewer).not.toHaveBeenCalled();
     document.body.removeChild(input);
+  });
+
+  it("ImageInfoModal表示中、Escapeキーで onCloseInfoModal が呼ばれ onGoUp が呼ばれないこと", () => {
+    const handlers = createMockHandlers();
+    renderHook(() =>
+      useAppEvents(handlers, { ...defaultState, selectedInfoPath: "C:/photos/test.jpg" })
+    );
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+
+    expect(handlers.onCloseInfoModal).toHaveBeenCalledTimes(1);
+    expect(handlers.onGoUp).not.toHaveBeenCalled();
   });
 });

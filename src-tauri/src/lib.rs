@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use encoding_rs::SHIFT_JIS;
 
@@ -54,34 +54,51 @@ pub(crate) fn get_path_metadata(path: &Path) -> (Option<u64>, Option<u64>, Optio
 }
 
 pub(crate) fn is_image(path: &Path) -> bool {
-    let extensions = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "jfif", "avif", "tiff", "tif", "ico", "svg"];
-    if let Some(ext) = path.extension() {
-        if let Some(ext_str) = ext.to_str() {
-            return extensions.contains(&ext_str.to_lowercase().as_str());
-        }
+    const EXTENSIONS: [&str; 12] = [
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "jfif", "avif", "tiff", "tif", "ico", "svg",
+    ];
+    if let Some(ext_str) = path.extension().and_then(|e| e.to_str()) {
+        return EXTENSIONS.iter().any(|&e| ext_str.eq_ignore_ascii_case(e));
     }
     false
 }
 
 pub(crate) fn find_first_image_in_dir(dir_path: &Path) -> Option<String> {
-    if let Ok(entries) = fs::read_dir(dir_path) {
-        let mut subdirs = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_file() && is_image(&path) {
-                return Some(path.to_string_lossy().to_string());
-            } else if path.is_dir() && subdirs.len() < 5 {
-                subdirs.push(path);
+    let entries = fs::read_dir(dir_path).ok()?;
+    let mut first_image: Option<PathBuf> = None;
+    let mut subdirs = Vec::new();
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or_else(|_| path.is_dir());
+        if !is_dir && is_image(&path) {
+            if first_image.as_ref().map_or(true, |cur| path < *cur) {
+                first_image = Some(path);
             }
+        } else if is_dir {
+            subdirs.push(path);
         }
-        for subdir in subdirs {
-            if let Ok(sub_entries) = fs::read_dir(&subdir) {
-                for sub_entry in sub_entries.flatten() {
-                    let sub_path = sub_entry.path();
-                    if sub_path.is_file() && is_image(&sub_path) {
-                        return Some(sub_path.to_string_lossy().to_string());
+    }
+
+    if let Some(img) = first_image {
+        return Some(img.to_string_lossy().to_string());
+    }
+
+    subdirs.sort();
+    for subdir in subdirs.into_iter().take(5) {
+        if let Ok(sub_entries) = fs::read_dir(&subdir) {
+            let mut sub_first: Option<PathBuf> = None;
+            for sub_entry in sub_entries.flatten() {
+                let sub_path = sub_entry.path();
+                let is_file = sub_entry.file_type().map(|ft| ft.is_file()).unwrap_or_else(|_| sub_path.is_file());
+                if is_file && is_image(&sub_path) {
+                    if sub_first.as_ref().map_or(true, |cur| sub_path < *cur) {
+                        sub_first = Some(sub_path);
                     }
                 }
+            }
+            if let Some(img) = sub_first {
+                return Some(img.to_string_lossy().to_string());
             }
         }
     }
@@ -111,26 +128,57 @@ pub struct ImageInfo {
 }
 
 fn count_unique_colors(img: &image::DynamicImage) -> usize {
-    use std::collections::HashSet;
-    let mut colors = HashSet::new();
-    let rgb = img.to_rgb8();
-    for pixel in rgb.pixels() {
-        colors.insert(pixel.0);
+    // 24-bit RGB space = 2^24 bits = 2 MiB fixed bitset (avoids huge HashSet & buffer clones)
+    const BITSET_WORDS: usize = 1 << 18;
+    let mut seen = vec![0u64; BITSET_WORDS];
+
+    let mut mark_rgb = |r: u8, g: u8, b: u8| {
+        let idx = ((r as usize) << 16) | ((g as usize) << 8) | (b as usize);
+        seen[idx >> 6] |= 1u64 << (idx & 63);
+    };
+
+    if let Some(rgb) = img.as_rgb8() {
+        for pixel in rgb.pixels() {
+            mark_rgb(pixel.0[0], pixel.0[1], pixel.0[2]);
+        }
+    } else if let Some(rgba) = img.as_rgba8() {
+        for pixel in rgba.pixels() {
+            mark_rgb(pixel.0[0], pixel.0[1], pixel.0[2]);
+        }
+    } else if let Some(luma) = img.as_luma8() {
+        for pixel in luma.pixels() {
+            let v = pixel.0[0];
+            mark_rgb(v, v, v);
+        }
+    } else {
+        let rgb = img.to_rgb8();
+        for pixel in rgb.pixels() {
+            mark_rgb(pixel.0[0], pixel.0[1], pixel.0[2]);
+        }
     }
-    colors.len()
+
+    seen.iter().map(|w| w.count_ones() as usize).sum()
 }
 
 fn get_image_order_in_folder(path: &Path) -> String {
     if let (Some(parent), Some(full_path_str)) = (path.parent(), path.to_str()) {
         if let Ok(entries) = fs::read_dir(parent) {
             let mut all_images: Vec<String> = entries.flatten()
-                .filter(|e| e.path().is_file() && is_image(&e.path()))
+                .filter(|e| {
+                    let p = e.path();
+                    e.file_type().map(|ft| ft.is_file()).unwrap_or_else(|_| p.is_file()) && is_image(&p)
+                })
                 .map(|e| e.path().to_string_lossy().to_string())
                 .collect();
-            
-            all_images.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
-            
-            if let Some(pos) = all_images.iter().position(|x| x.eq_ignore_ascii_case(full_path_str) || x == full_path_str) {
+
+            all_images.sort_by_cached_key(|s| s.to_lowercase());
+
+            let pos = all_images
+                .iter()
+                .position(|x| x == full_path_str)
+                .or_else(|| all_images.iter().position(|x| x.eq_ignore_ascii_case(full_path_str)));
+
+            if let Some(pos) = pos {
                 return format!("{} / {}", pos + 1, all_images.len());
             }
         }
@@ -138,28 +186,60 @@ fn get_image_order_in_folder(path: &Path) -> String {
     "0 / 0".to_string()
 }
 
+fn format_label_from_reader(format_type: Option<image::ImageFormat>, path: &Path) -> String {
+    if let Some(fmt) = format_type {
+        format!("{:?}", fmt).to_uppercase()
+    } else {
+        path.extension()
+            .and_then(|e| e.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("UNKNOWN")
+            .to_uppercase()
+    }
+}
+
 #[tauri::command]
-fn get_image_info(path: String, calculate_colors: bool) -> Result<ImageInfo, String> {
+async fn get_image_info(path: String, calculate_colors: bool) -> Result<ImageInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || get_image_info_sync(path, calculate_colors))
+        .await
+        .map_err(|e| format!("Failed to join get_image_info task: {}", e))?
+}
+
+fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo, String> {
     if zip_handler::is_zip_path(&path) {
         if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
             let start_time = std::time::Instant::now();
             let (bytes, _mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
             let load_time_ms = start_time.elapsed().as_millis() as u64;
 
-            let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
-            let (width, height) = (img.width(), img.height());
-            let format = Path::new(&inner_path)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("IMG")
-                .to_uppercase();
-            let bpp = img.color().bits_per_pixel() as u32;
-            let size_bytes = bytes.len() as u64;
-            let colors = if calculate_colors {
-                Some(count_unique_colors(&img))
+            let reader = image::io::Reader::new(std::io::Cursor::new(&bytes))
+                .with_guessed_format()
+                .map_err(|e| e.to_string())?;
+            let format = format_label_from_reader(reader.format(), Path::new(&inner_path));
+
+            let (width, height, bpp, colors) = if calculate_colors {
+                let img = reader.decode().map_err(|e| e.to_string())?;
+                (
+                    img.width(),
+                    img.height(),
+                    img.color().bits_per_pixel() as u32,
+                    Some(count_unique_colors(&img)),
+                )
             } else {
-                None
+                match reader.into_dimensions() {
+                    Ok((w, h)) => (w, h, 24, None),
+                    Err(_) => {
+                        let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
+                        (
+                            img.width(),
+                            img.height(),
+                            img.color().bits_per_pixel() as u32,
+                            None,
+                        )
+                    }
+                }
             };
+            let size_bytes = bytes.len() as u64;
             let name = Path::new(&inner_path)
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -201,20 +281,12 @@ fn get_image_info(path: String, calculate_colors: bool) -> Result<ImageInfo, Str
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
 
-    let format_type = img_reader.format();
-    let format = format!("{:?}", format_type.unwrap_or(image::ImageFormat::Jpeg)).to_uppercase();
-    
+    let format = format_label_from_reader(img_reader.format(), p);
+
     let (width, height, bpp, colors) = if calculate_colors {
         let img = img_reader.decode().map_err(|e| e.to_string())?;
         let (w, h) = (img.width(), img.height());
-        let color_type = img.color();
-        let bits = match color_type {
-            image::ColorType::L8 => 8,
-            image::ColorType::La8 => 16,
-            image::ColorType::Rgb8 => 24,
-            image::ColorType::Rgba8 => 32,
-            _ => 24,
-        };
+        let bits = img.color().bits_per_pixel() as u32;
         (w, h, bits, Some(count_unique_colors(&img)))
     } else {
         match img_reader.into_dimensions() {
@@ -226,7 +298,8 @@ fn get_image_info(path: String, calculate_colors: bool) -> Result<ImageInfo, Str
                     .map_err(|e| e.to_string())?;
                 let img = fallback_reader.decode().map_err(|e| e.to_string())?;
                 let (w, h) = (img.width(), img.height());
-                (w, h, 24, None)
+                let bits = img.color().bits_per_pixel() as u32;
+                (w, h, bits, None)
             }
         }
     };
@@ -259,19 +332,19 @@ fn get_image_info(path: String, calculate_colors: bool) -> Result<ImageInfo, Str
 }
 
 #[tauri::command]
-fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<DirectoryResult, String> {
-    let cache_dir = thumbnail::get_thumbnail_cache_dir(&app).ok();
+async fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<DirectoryResult, String> {
+    tauri::async_runtime::spawn_blocking(move || get_directory_entries_sync(&app, path))
+        .await
+        .map_err(|e| format!("Failed to join get_directory_entries task: {}", e))?
+}
+
+fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<DirectoryResult, String> {
+    let cache_dir = thumbnail::get_thumbnail_cache_dir(app).ok();
 
     if zip_handler::is_zip_path(&path) {
         if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
-            let mut entries = zip_handler::list_zip_entries(&zip_path, &inner_path, cache_dir.as_deref())?;
-            entries.sort_by(|a, b| {
-                if a.is_dir != b.is_dir {
-                    b.is_dir.cmp(&a.is_dir)
-                } else {
-                    a.name.to_lowercase().cmp(&b.name.to_lowercase())
-                }
-            });
+            // list_zip_entries already returns directories first, naturally sorted
+            let entries = zip_handler::list_zip_entries(&zip_path, &inner_path, cache_dir.as_deref())?;
             return Ok(DirectoryResult {
                 entries,
                 path: path.clone(),
@@ -294,7 +367,7 @@ fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<Director
     if let Ok(entries) = fs::read_dir(root) {
         for entry in entries.flatten() {
             let entry_path = entry.path();
-            let is_dir = entry_path.is_dir();
+            let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or_else(|_| entry_path.is_dir());
             let name = entry_path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -333,12 +406,13 @@ fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<Director
                     created,
                 });
             } else if is_image(&entry_path) {
-                let ext = entry_path.extension()
+                let is_svg = entry_path
+                    .extension()
                     .and_then(|e| e.to_str())
-                    .map(|e| e.to_lowercase())
-                    .unwrap_or_default();
+                    .map(|e| e.eq_ignore_ascii_case("svg"))
+                    .unwrap_or(false);
 
-                let thumbnail_path = if ext == "svg" {
+                let thumbnail_path = if is_svg {
                     Some(entry_path.to_string_lossy().to_string())
                 } else {
                     cache_dir.as_deref()
@@ -360,13 +434,7 @@ fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<Director
         }
     }
 
-    result.sort_by(|a, b| {
-        if a.is_dir != b.is_dir {
-            b.is_dir.cmp(&a.is_dir)
-        } else {
-            a.name.to_lowercase().cmp(&b.name.to_lowercase())
-        }
-    });
+    result.sort_by_cached_key(|e| (!e.is_dir, e.name.to_lowercase()));
 
     Ok(DirectoryResult {
         entries: result,
@@ -375,19 +443,23 @@ fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<Director
 }
 
 #[tauri::command]
-fn search_folders(app: tauri::AppHandle, root_path: String, query: String) -> Result<Vec<EntryItem>, String> {
-    let mut results = Vec::new();
-    let root = Path::new(&root_path);
-    if !root.is_dir() {
-        return Err("Root path is not a directory".to_string());
-    }
+async fn search_folders(app: tauri::AppHandle, root_path: String, query: String) -> Result<Vec<EntryItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut results = Vec::new();
+        let root = Path::new(&root_path);
+        if !root.is_dir() {
+            return Err("Root path is not a directory".to_string());
+        }
 
-    let cache_dir = thumbnail::get_thumbnail_cache_dir(&app).ok();
-    let query_lower = query.to_lowercase();
-    search_recursive(root, &query_lower, 0, 3, cache_dir.as_deref(), &mut results);
+        let cache_dir = thumbnail::get_thumbnail_cache_dir(&app).ok();
+        let query_lower = query.to_lowercase();
+        search_recursive(root, &query_lower, 0, 3, cache_dir.as_deref(), &mut results);
 
-    results.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    Ok(results)
+        results.sort_by_cached_key(|a| a.name.to_lowercase());
+        Ok(results)
+    })
+    .await
+    .map_err(|e| format!("Failed to join search_folders task: {}", e))?
 }
 
 fn search_recursive(
@@ -485,14 +557,15 @@ fn check_everything_running() -> bool {
     }
 }
 
-/// Decodes CLI output bytes to a String, attempting Shift-JIS first (common on Japanese Windows)
-/// and falling back to UTF-8.
+/// Decodes CLI output bytes to a String, attempting strict UTF-8 first
+/// and falling back to Shift-JIS (common on Japanese Windows).
 fn decode_cli_output(bytes: &[u8]) -> String {
-    let (decoded_text, _encoding, has_errors) = SHIFT_JIS.decode(bytes);
-    if has_errors {
-        String::from_utf8_lossy(bytes).into_owned()
-    } else {
-        decoded_text.into_owned()
+    match std::str::from_utf8(bytes) {
+        Ok(valid_utf8) => valid_utf8.to_string(),
+        Err(_) => {
+            let (decoded_text, _, _) = SHIFT_JIS.decode(bytes);
+            decoded_text.into_owned()
+        }
     }
 }
 
@@ -505,80 +578,88 @@ async fn search_everything(
 ) -> Result<Vec<EntryItem>, String> {
     #[cfg(windows)]
     {
-        if !check_everything_running() {
-            return Err("Everything is not running. Please start Everything client first.".to_string());
-        }
+        tauri::async_runtime::spawn_blocking(move || {
+            if !check_everything_running() {
+                return Err("Everything is not running. Please start Everything client first.".to_string());
+            }
 
-        let cmd_path = if !cli_path.is_empty() {
-            cli_path.clone()
-        } else {
-            "es.exe".to_string()
-        };
+            let cmd_path = if !cli_path.is_empty() {
+                cli_path.clone()
+            } else {
+                "es.exe".to_string()
+            };
 
-        let result = std::process::Command::new(&cmd_path)
-            .arg("-n")
-            .arg(max_results.to_string())
-            .arg(format!("folder:{}", query))
-            .output();
+            let result = std::process::Command::new(&cmd_path)
+                .arg("-n")
+                .arg(max_results.to_string())
+                .arg(format!("folder:{}", query))
+                .output();
 
-        match result {
-            Ok(out) => {
-                let stdout_text = decode_cli_output(&out.stdout);
-                let stderr_text = String::from_utf8_lossy(&out.stderr).to_string();
+            match result {
+                Ok(out) => {
+                    let stdout_text = decode_cli_output(&out.stdout);
+                    let stderr_text = decode_cli_output(&out.stderr);
 
-                if out.status.success() {
-                    let mut results = Vec::new();
-                    let cache_dir = thumbnail::get_thumbnail_cache_dir(&app).ok();
-                    for line in stdout_text.lines() {
-                        if results.len() >= max_results as usize { break; }
-                        
-                        let path_str: &str = line.trim();
-                        if path_str.is_empty() { continue; }
-                        let path = Path::new(path_str);
-                        
-                        if path.is_dir() {
-                            let name = path.file_name()
-                                .map(|n| n.to_string_lossy().to_string())
-                                .unwrap_or_else(|| path_str.to_string());
-                            let (size, modified, created) = get_path_metadata(path);
-                            let thumbnail_path = cache_dir.as_deref()
-                                .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, path, modified))
-                                .map(|p| p.to_string_lossy().to_string());
-                            results.push(EntryItem {
-                                name,
-                                path: path_str.to_string(),
-                                is_dir: true,
-                                is_archive: Some(false),
-                                thumbnail_path,
-                                size,
-                                modified,
-                                created,
-                            });
+                    if out.status.success() {
+                        let mut results = Vec::new();
+                        let cache_dir = thumbnail::get_thumbnail_cache_dir(&app).ok();
+                        for line in stdout_text.lines() {
+                            if results.len() >= max_results as usize { break; }
+
+                            let path_str: &str = line.trim();
+                            if path_str.is_empty() { continue; }
+                            let path = Path::new(path_str);
+
+                            if let Ok(meta) = fs::metadata(path) {
+                                if meta.is_dir() {
+                                    let name = path.file_name()
+                                        .map(|n| n.to_string_lossy().to_string())
+                                        .unwrap_or_else(|| path_str.to_string());
+                                    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
+                                    let created = meta.created().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
+                                    let thumbnail_path = cache_dir.as_deref()
+                                        .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, path, modified))
+                                        .map(|p| p.to_string_lossy().to_string());
+                                    results.push(EntryItem {
+                                        name,
+                                        path: path_str.to_string(),
+                                        is_dir: true,
+                                        is_archive: Some(false),
+                                        thumbnail_path,
+                                        size: None,
+                                        modified,
+                                        created,
+                                    });
+                                }
+                            }
                         }
-                    }
-                    Ok(results)
-                } else {
-                    Err(format!(
-                        "Everything CLI error ({}): {}\nCommand: {} -n {} folder:{}", 
-                        out.status, stderr_text, cmd_path, max_results, query
-                    ))
-                }
-            },
-            Err(e) => {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    if cli_path.is_empty() {
-                        Err("Everything CLI (es.exe) was not found in system PATH. Please install 'es.exe' or specify its path in settings.".to_string())
+                        Ok(results)
                     } else {
-                        Err(format!("Specified Everything CLI path not found: {}\nError: {}", cli_path, e))
+                        Err(format!(
+                            "Everything CLI error ({}): {}\nCommand: {} -n {} folder:{}",
+                            out.status, stderr_text, cmd_path, max_results, query
+                        ))
                     }
-                } else {
-                    Err(format!("Failed to execute Everything CLI: {}\nCommand: {}", e, cmd_path))
+                }
+                Err(e) => {
+                    if e.kind() == std::io::ErrorKind::NotFound {
+                        if cli_path.is_empty() {
+                            Err("Everything CLI (es.exe) was not found in system PATH. Please install 'es.exe' or specify its path in settings.".to_string())
+                        } else {
+                            Err(format!("Specified Everything CLI path not found: {}\nError: {}", cli_path, e))
+                        }
+                    } else {
+                        Err(format!("Failed to execute Everything CLI: {}\nCommand: {}", e, cmd_path))
+                    }
                 }
             }
-        }
+        })
+        .await
+        .map_err(|e| format!("Failed to join search_everything task: {}", e))?
     }
     #[cfg(not(windows))]
     {
+        let _ = (app, query, max_results, cli_path);
         Err("Everything search is only supported on Windows".to_string())
     }
 }
@@ -665,16 +746,20 @@ pub struct ZipImageData {
 }
 
 #[tauri::command]
-fn get_zip_image_data(path: String) -> Result<ZipImageData, String> {
-    if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
-        let (bytes, mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
-        Ok(ZipImageData {
-            mime: mime.to_string(),
-            data: bytes,
-        })
-    } else {
-        Err(format!("Not a valid ZIP path: {}", path))
-    }
+async fn get_zip_image_data(path: String) -> Result<ZipImageData, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
+            let (bytes, mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
+            Ok(ZipImageData {
+                mime: mime.to_string(),
+                data: bytes,
+            })
+        } else {
+            Err(format!("Not a valid ZIP path: {}", path))
+        }
+    })
+    .await
+    .map_err(|e| format!("Failed to join get_zip_image_data task: {}", e))?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -738,6 +823,43 @@ mod tests {
         let result = trash_item(&test_file);
         assert!(result.is_ok(), "Failed to move file to trash: {:?}", result);
         assert!(!test_file.exists(), "File should no longer exist at original path");
+    }
+
+    #[test]
+    fn test_count_unique_colors() {
+        let mut rgb = image::RgbImage::new(2, 2);
+        rgb.put_pixel(0, 0, image::Rgb([255, 0, 0]));
+        rgb.put_pixel(1, 0, image::Rgb([255, 0, 0]));
+        rgb.put_pixel(0, 1, image::Rgb([0, 255, 0]));
+        rgb.put_pixel(1, 1, image::Rgb([0, 0, 255]));
+        assert_eq!(count_unique_colors(&image::DynamicImage::ImageRgb8(rgb)), 3);
+
+        let mut rgba = image::RgbaImage::new(2, 1);
+        rgba.put_pixel(0, 0, image::Rgba([10, 20, 30, 0]));
+        rgba.put_pixel(1, 0, image::Rgba([10, 20, 30, 255]));
+        assert_eq!(count_unique_colors(&image::DynamicImage::ImageRgba8(rgba)), 1);
+
+        let mut luma = image::GrayImage::new(2, 1);
+        luma.put_pixel(0, 0, image::Luma([128]));
+        luma.put_pixel(1, 0, image::Luma([200]));
+        assert_eq!(count_unique_colors(&image::DynamicImage::ImageLuma8(luma)), 2);
+    }
+
+    #[test]
+    fn test_decode_cli_output_utf8_and_shift_jis() {
+        let utf8_text = "フォルダ名テスト日本語";
+        assert_eq!(decode_cli_output(utf8_text.as_bytes()), utf8_text);
+
+        let (sjis_bytes, _, had_errors) = SHIFT_JIS.encode("日本語テスト");
+        assert!(!had_errors);
+        assert_eq!(decode_cli_output(&sjis_bytes), "日本語テスト");
+    }
+
+    #[test]
+    fn test_format_label_from_reader_unknown_fallback() {
+        assert_eq!(format_label_from_reader(None, Path::new("photo.avif")), "AVIF");
+        assert_eq!(format_label_from_reader(None, Path::new("noext")), "UNKNOWN");
+        assert_eq!(format_label_from_reader(Some(image::ImageFormat::Png), Path::new("photo.jpg")), "PNG");
     }
 }
 
