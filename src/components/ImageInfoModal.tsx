@@ -96,9 +96,11 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
     if (!isDraggingState) return;
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
+    window.addEventListener("blur", handleMouseUp);
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("blur", handleMouseUp);
     };
   }, [isDraggingState, handleMouseMove, handleMouseUp]);
 

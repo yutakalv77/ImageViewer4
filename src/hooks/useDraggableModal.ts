@@ -29,6 +29,7 @@ export function useDraggableModal({
 
   const isResizing = useRef<string | null>(null);
   const resizeStart = useRef({ x: 0, y: 0, w: 0, h: 0 });
+  const [isActivePointerOp, setIsActivePointerOp] = useState(false);
 
   // モーダルオープン時に画面中央へ初期配置
   useEffect(() => {
@@ -46,6 +47,7 @@ export function useDraggableModal({
   const handleMouseDown = useCallback((e: ReactMouseEvent) => {
     if (typeof e.button === "number" && e.button !== 0) return;
     isDragging.current = true;
+    setIsActivePointerOp(true);
     dragStart.current = { x: e.clientX - posRef.current.x, y: e.clientY - posRef.current.y };
   }, []);
 
@@ -53,6 +55,7 @@ export function useDraggableModal({
     if (typeof e.button === "number" && e.button !== 0) return;
     e.stopPropagation();
     isResizing.current = dir;
+    setIsActivePointerOp(true);
     resizeStart.current = { x: e.clientX, y: e.clientY, w: sizeRef.current.w, h: sizeRef.current.h };
   }, []);
 
@@ -78,18 +81,20 @@ export function useDraggableModal({
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
     isResizing.current = null;
+    setIsActivePointerOp(false);
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-    }
+    if (!isOpen || !isActivePointerOp) return;
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    window.addEventListener("blur", handleMouseUp);
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("blur", handleMouseUp);
     };
-  }, [isOpen, handleMouseMove, handleMouseUp]);
+  }, [isOpen, isActivePointerOp, handleMouseMove, handleMouseUp]);
 
   return {
     pos,

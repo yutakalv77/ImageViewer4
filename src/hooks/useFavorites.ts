@@ -9,22 +9,27 @@ export function useFavorites(dataStoragePath: string) {
   const loadedStoragePathRef = useRef<string | null>(null);
   const skipNextSaveRef = useRef(false);
   const canAutoSaveRef = useRef(false);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const getFilePath = useCallback(async (targetPath: string) => {
     return await join(targetPath, "favorites.json");
   }, []);
 
-  const saveFavorites = useCallback(async (newFavorites: FavoriteEntry[], targetPath: string) => {
-    if (!targetPath) return;
-    try {
-      if (!(await exists(targetPath))) {
-        await mkdir(targetPath, { recursive: true });
+  const saveFavorites = useCallback((newFavorites: FavoriteEntry[], targetPath: string) => {
+    const task = saveQueueRef.current.then(async () => {
+      if (!targetPath) return;
+      try {
+        if (!(await exists(targetPath))) {
+          await mkdir(targetPath, { recursive: true });
+        }
+        const filePath = await getFilePath(targetPath);
+        await writeTextFile(filePath, JSON.stringify(newFavorites, null, 2));
+      } catch (e) {
+        console.error("Failed to save favorites:", e);
       }
-      const filePath = await getFilePath(targetPath);
-      await writeTextFile(filePath, JSON.stringify(newFavorites, null, 2));
-    } catch (e) {
-      console.error("Failed to save favorites:", e);
-    }
+    });
+    saveQueueRef.current = task;
+    return task;
   }, [getFilePath]);
 
   useEffect(() => {

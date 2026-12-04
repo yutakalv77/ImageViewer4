@@ -179,33 +179,58 @@ export function useMagnifier(
     setLensSize((prev) => stepLensSize(prev, -1));
   }, []);
 
-  // Update image under cursor in a single batched state update
+  const moveRafRef = useRef<number | null>(null);
+  const lastMoveCoordsRef = useRef<{ clientX: number; clientY: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (moveRafRef.current !== null) {
+        cancelAnimationFrame(moveRafRef.current);
+        moveRafRef.current = null;
+      }
+    };
+  }, []);
+
+  // Update image under cursor in a single rAF-throttled batched state update
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!isMagnifierActive) return;
 
-      const container = containerRef.current;
-      if (!container) return;
+      lastMoveCoordsRef.current = { clientX: e.clientX, clientY: e.clientY };
 
-      const cRect = container.getBoundingClientRect();
-      const clientX = e.clientX;
-      const clientY = e.clientY;
+      const applyMove = () => {
+        moveRafRef.current = null;
+        const coords = lastMoveCoordsRef.current;
+        const container = containerRef.current;
+        if (!coords || !container) return;
 
-      const imgEl = findViewerImageElement(clientX, clientY, container);
-      const src = imgEl ? (imgEl.currentSrc || imgEl.src) : null;
-      const containedRect = imgEl && src
-        ? resolveContainedRect(imgEl, cRect, isQuarterRotatedRef.current)
-        : null;
+        const cRect = container.getBoundingClientRect();
+        const { clientX, clientY } = coords;
 
-      setPointerState((prev) => ({
-        cursorPos: {
-          x: clientX - cRect.left,
-          y: clientY - cRect.top,
-        },
-        containerRect: { width: cRect.width, height: cRect.height },
-        activeImageSrc: src ?? prev.activeImageSrc,
-        activeImageRect: containedRect ?? prev.activeImageRect,
-      }));
+        const imgEl = findViewerImageElement(clientX, clientY, container);
+        const src = imgEl ? (imgEl.currentSrc || imgEl.src) : null;
+        const containedRect = imgEl && src
+          ? resolveContainedRect(imgEl, cRect, isQuarterRotatedRef.current)
+          : null;
+
+        setPointerState((prev) => ({
+          cursorPos: {
+            x: clientX - cRect.left,
+            y: clientY - cRect.top,
+          },
+          containerRect: { width: cRect.width, height: cRect.height },
+          activeImageSrc: src ?? prev.activeImageSrc,
+          activeImageRect: containedRect ?? prev.activeImageRect,
+        }));
+      };
+
+      if (typeof requestAnimationFrame === "undefined") {
+        applyMove();
+        return;
+      }
+      if (moveRafRef.current === null) {
+        moveRafRef.current = requestAnimationFrame(applyMove);
+      }
     },
     [isMagnifierActive, containerRef]
   );

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useWindow } from "../hooks/useWindow";
 import { VIRTUAL_PATH_FAVORITES } from "../utils/pathUtils";
@@ -60,12 +60,18 @@ export function MenuBar({
     zoomActualSize, zoomFit, zoomControls
   } = useUIContext();
 
+  const onMenuOpenChangeRef = useRef(onMenuOpenChange);
+  onMenuOpenChangeRef.current = onMenuOpenChange;
+
   useEffect(() => {
-    onMenuOpenChange?.(activeMenu !== null);
+    onMenuOpenChangeRef.current?.(activeMenu !== null);
+  }, [activeMenu]);
+
+  useEffect(() => {
     return () => {
-      onMenuOpenChange?.(false);
+      onMenuOpenChangeRef.current?.(false);
     };
-  }, [activeMenu, onMenuOpenChange]);
+  }, []);
 
   useEffect(() => {
     if (activeMenu !== "view") {
