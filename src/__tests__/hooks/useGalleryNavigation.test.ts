@@ -152,5 +152,41 @@ describe("useGalleryNavigation hook", () => {
 
     expect(onDelete).not.toHaveBeenCalled();
   });
+
+  it("メニュー展開中（.menu-dropdown / .context-menu）はDeleteや矢印キーが抑止されること", () => {
+    const onEntryClick = vi.fn();
+    const onDelete = vi.fn();
+    const { result } = renderHook(() =>
+      useGalleryNavigation(dummyEntries, onEntryClick, { columns: 3, onDelete })
+    );
+
+    act(() => {
+      result.current.setSelectedIndex(0);
+    });
+
+    const menuDropdown = document.createElement("div");
+    menuDropdown.className = "menu-dropdown";
+    document.body.appendChild(menuDropdown);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    });
+
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(result.current.selectedIndex).toBe(0);
+    document.body.removeChild(menuDropdown);
+
+    const contextMenu = document.createElement("div");
+    contextMenu.className = "context-menu";
+    document.body.appendChild(contextMenu);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+    });
+
+    expect(onDelete).not.toHaveBeenCalled();
+    document.body.removeChild(contextMenu);
+  });
 });
 
