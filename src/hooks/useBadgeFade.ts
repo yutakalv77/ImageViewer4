@@ -90,10 +90,7 @@ export function useBadgeFade({
 
   const handleMouseLeave = useCallback(() => {
     setIsHovered(false);
-    if (enabled) {
-      startTimers();
-    }
-  }, [enabled, startTimers]);
+  }, []);
 
   const resetTimer = useCallback(() => {
     if (enabled) {

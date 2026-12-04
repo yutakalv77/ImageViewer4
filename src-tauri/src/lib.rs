@@ -389,9 +389,13 @@ fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo
     let metadata = fs::metadata(p).map_err(|e| e.to_string())?;
     let size_bytes = metadata.len();
     
-    let modified_system_time = metadata.modified().map_err(|e| e.to_string())?;
-    let modified_chrono: chrono::DateTime<chrono::Local> = modified_system_time.into();
-    let modified = modified_chrono.format("%Y/%m/%d - %H:%M:%S").to_string();
+    let modified = metadata
+        .modified()
+        .map(|st| {
+            let dt: chrono::DateTime<chrono::Local> = st.into();
+            dt.format("%Y/%m/%d - %H:%M:%S").to_string()
+        })
+        .unwrap_or_else(|_| "-".to_string());
 
     let order = get_image_order_in_folder(p);
 

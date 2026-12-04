@@ -322,6 +322,21 @@ fn find_or_build_entry_index<R: Read + std::io::Seek>(
     found
 }
 
+fn strip_prefix_ignore_case<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
+    if let Some(rest) = s.strip_prefix(prefix) {
+        return Some(rest);
+    }
+    let mut s_chars = s.char_indices();
+    for p_ch in prefix.chars() {
+        let (_, s_ch) = s_chars.next()?;
+        if s_ch.to_lowercase().ne(p_ch.to_lowercase()) {
+            return None;
+        }
+    }
+    let next_byte = s_chars.next().map(|(idx, _)| idx).unwrap_or(s.len());
+    Some(&s[next_byte..])
+}
+
 /// Lists entries inside a ZIP file under the specified sub-directory.
 /// Recreates directory hierarchy similar to filesystem reading.
 pub fn list_zip_entries(
@@ -362,13 +377,8 @@ pub fn list_zip_entries(
         // Filter for items inside the requested sub_dir (case-insensitive fallback)
         let rel_name = if prefix.is_empty() {
             entry_name
-        } else if let Some(rest) = entry_name.strip_prefix(&prefix) {
+        } else if let Some(rest) = strip_prefix_ignore_case(entry_name, &prefix) {
             rest
-        } else if entry_name.len() >= prefix.len()
-            && entry_name.is_char_boundary(prefix.len())
-            && entry_name[..prefix.len()].eq_ignore_ascii_case(&prefix)
-        {
-            &entry_name[prefix.len()..]
         } else {
             continue;
         };

@@ -34,8 +34,8 @@ export function useDraggableModal({
   // モーダルオープン時に画面中央へ初期配置
   useEffect(() => {
     if (isOpen && !isInitialized) {
-      const x = Math.max(0, (window.innerWidth - size.w) / 2);
-      const y = Math.max(0, (window.innerHeight - size.h) / 2);
+      const x = Math.max(0, (window.innerWidth - sizeRef.current.w) / 2);
+      const y = Math.max(0, (window.innerHeight - sizeRef.current.h) / 2);
       setPos({ x, y });
       setIsInitialized(true);
     }
@@ -45,7 +45,7 @@ export function useDraggableModal({
       isResizing.current = null;
       setIsActivePointerOp(false);
     }
-  }, [isOpen, isInitialized, size.w, size.h]);
+  }, [isOpen, isInitialized]);
 
   const handleMouseDown = useCallback((e: ReactMouseEvent) => {
     if (typeof e.button === "number" && e.button !== 0) return;
