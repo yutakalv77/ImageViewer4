@@ -692,6 +692,12 @@ pub fn generate_webp_thumbnail_fast(
     generate_webp_thumbnail_from_bytes(&bytes, target_cache_path, max_size)
 }
 
+fn is_jpeg_ext(ext: &str) -> bool {
+    ext.eq_ignore_ascii_case("jpg")
+        || ext.eq_ignore_ascii_case("jpeg")
+        || ext.eq_ignore_ascii_case("jfif")
+}
+
 pub fn generate_thumbnail(source_path: &Path, target_cache_path: &Path, max_size: u32) -> Result<PathBuf, String> {
     let mut img = image::open(source_path)
         .map_err(|e| format!("Failed to open image {:?}: {}", source_path, e))?;
@@ -699,7 +705,7 @@ pub fn generate_thumbnail(source_path: &Path, target_cache_path: &Path, max_size
     let is_jpeg = source_path
         .extension()
         .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+        .map(is_jpeg_ext)
         .unwrap_or(false);
 
     if is_jpeg {
@@ -1051,7 +1057,7 @@ pub fn create_folder_thumbnail(
     }
 
     // Fast-path 1: Embedded EXIF thumbnail for JPEG
-    if ext == "jpg" || ext == "jpeg" {
+    if is_jpeg_ext(&ext) {
         if let Some(thumb_path) = try_extract_exif_thumbnail(first_image_path, target_cache_path) {
             return Ok(thumb_path);
         }
