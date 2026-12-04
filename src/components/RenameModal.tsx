@@ -26,6 +26,8 @@ export function RenameModal({
   const [value, setValue] = useState(currentName);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (isOpen) {
@@ -47,7 +49,7 @@ export function RenameModal({
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
-          onClose();
+          onCloseRef.current();
         }
       };
       window.addEventListener("keydown", handleWindowKeyDown);
@@ -56,7 +58,7 @@ export function RenameModal({
         window.removeEventListener("keydown", handleWindowKeyDown);
       };
     }
-  }, [isOpen, currentName, isDir, onClose]);
+  }, [isOpen, currentName, isDir]);
 
   const trimmed = value.trim();
   const isValid = isValidFileName(trimmed);
