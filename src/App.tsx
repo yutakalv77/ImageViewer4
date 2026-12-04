@@ -383,7 +383,7 @@ function App() {
 
       {selectedInfoPath && (
         <ErrorBoundary>
-          <ImageInfoModal path={selectedInfoPath} onClose={() => setSelectedInfoPath(null)} />
+          <ImageInfoModal path={selectedInfoPath} onClose={handleCloseInfoModal} />
         </ErrorBoundary>
       )}
 
