@@ -825,21 +825,12 @@ fn cancel_background_thumbnails(
     Ok(())
 }
 
-#[derive(Serialize, Deserialize, Debug)]
-pub struct ZipImageData {
-    pub mime: String,
-    pub data: Vec<u8>,
-}
-
 #[tauri::command]
-async fn get_zip_image_data(path: String) -> Result<ZipImageData, String> {
+async fn get_zip_image_data(path: String) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
-            let (bytes, mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
-            Ok(ZipImageData {
-                mime: mime.to_string(),
-                data: bytes,
-            })
+            let (bytes, _mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
+            Ok(tauri::ipc::Response::new(bytes))
         } else {
             Err(format!("Not a valid ZIP path: {}", path))
         }

@@ -91,6 +91,7 @@ export function useGalleryNavigation(
         if (targetIdx !== -1) {
           setSelectedIndex(targetIdx);
           setEditingIndex(targetIdx);
+          scrollToIndexRef.current?.(targetIdx);
         }
         return;
       } else if (e.key === "Delete") {

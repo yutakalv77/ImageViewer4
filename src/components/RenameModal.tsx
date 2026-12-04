@@ -99,7 +99,17 @@ export function RenameModal({
   if (!isOpen) return null;
 
   return (
-    <div className="settings-overlay" onClick={onClose}>
+    <div
+      className="settings-overlay"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+    >
       <div className="settings-modal rename-modal" onClick={(e) => e.stopPropagation()}>
         <div className="settings-header">
           <h2>{t('context_menu.rename', { defaultValue: '名前を変更' })}</h2>

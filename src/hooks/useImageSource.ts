@@ -8,6 +8,34 @@ export interface UseImageSourceResult {
   error: Error | null;
 }
 
+function guessImageMime(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  switch (ext) {
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg";
+    case "png":
+      return "image/png";
+    case "gif":
+      return "image/gif";
+    case "webp":
+      return "image/webp";
+    case "bmp":
+      return "image/bmp";
+    case "svg":
+      return "image/svg+xml";
+    case "avif":
+      return "image/avif";
+    case "ico":
+      return "image/x-icon";
+    case "tif":
+    case "tiff":
+      return "image/tiff";
+    default:
+      return "application/octet-stream";
+  }
+}
+
 /**
  * 画像のファイルパスまたはZIP仮想パスから表示用URLを解決するカスタムフック
  * - 通常パス: convertFileSrc を使用
@@ -48,10 +76,10 @@ export function useImageSource(path: string | null | undefined): UseImageSourceR
     setIsLoading(true);
     setError(null);
 
-    invoke<{ data: number[]; mime: string }>("get_zip_image_data", { path })
-      .then((result) => {
+    invoke<ArrayBuffer>("get_zip_image_data", { path })
+      .then((buffer) => {
         if (isCancelled) return;
-        const blob = new Blob([new Uint8Array(result.data)], { type: result.mime });
+        const blob = new Blob([buffer], { type: guessImageMime(path) });
         createdUrl = URL.createObjectURL(blob);
         setSrc(createdUrl);
         setIsLoading(false);
