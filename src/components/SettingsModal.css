@@ -11,6 +11,8 @@
 
 .draggable-window {
   pointer-events: auto;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
   z-index: calc(var(--z-index-settings) + 1);
   display: flex;
