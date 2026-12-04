@@ -40,6 +40,7 @@ export function useFileSystem() {
     if (updates.entries !== undefined) setEntries(updates.entries);
     if (updates.path !== undefined) {
       setCurrentPath(updates.path);
+      currentPathRef.current = updates.path;
       if (!isVirtualPath(updates.path)) {
         lastPhysicalPathRef.current = updates.path;
       }
@@ -59,6 +60,10 @@ export function useFileSystem() {
 
   const loadDirectory = useCallback(async (path: string, skipHistory = false, maxResults = 50, cliPath = "", navType: NavigationType = "open"): Promise<boolean> => {
     if (!path) return false;
+
+    if (navType !== "back" && navType !== "forward") {
+      pendingNavPathRef.current = null;
+    }
 
     const loadId = ++lastLoadIdRef.current;
     const prevPath = currentPathRef.current;
@@ -120,39 +125,29 @@ export function useFileSystem() {
     },
   });
 
-  const goBack = useCallback(async () => {
+  const navigateHistory = useCallback(async (direction: "back" | "forward") => {
     const activePath = pendingNavPathRef.current ?? currentPathRef.current;
-    const previous = popBack(activePath);
-    if (previous) {
-      pendingNavPathRef.current = previous;
-      const expectedLoadId = lastLoadIdRef.current + 1;
-      const { maxResults, cliPath } = lastEverythingParamsRef.current;
-      const ok = await loadDirectory(previous, true, maxResults, cliPath, "back");
-      if (lastLoadIdRef.current === expectedLoadId) {
-        pendingNavPathRef.current = null;
-        if (!ok) {
-          popForward(previous);
+    const targetPath = direction === "back" ? popBack(activePath) : popForward(activePath);
+    if (!targetPath) return;
+
+    pendingNavPathRef.current = targetPath;
+    const expectedLoadId = lastLoadIdRef.current + 1;
+    const { maxResults, cliPath } = lastEverythingParamsRef.current;
+    const ok = await loadDirectory(targetPath, true, maxResults, cliPath, direction);
+    if (lastLoadIdRef.current === expectedLoadId) {
+      pendingNavPathRef.current = null;
+      if (!ok) {
+        if (direction === "back") {
+          popForward(targetPath);
+        } else {
+          popBack(targetPath);
         }
       }
     }
   }, [popBack, popForward, loadDirectory]);
 
-  const goForward = useCallback(async () => {
-    const activePath = pendingNavPathRef.current ?? currentPathRef.current;
-    const next = popForward(activePath);
-    if (next) {
-      pendingNavPathRef.current = next;
-      const expectedLoadId = lastLoadIdRef.current + 1;
-      const { maxResults, cliPath } = lastEverythingParamsRef.current;
-      const ok = await loadDirectory(next, true, maxResults, cliPath, "forward");
-      if (lastLoadIdRef.current === expectedLoadId) {
-        pendingNavPathRef.current = null;
-        if (!ok) {
-          popBack(next);
-        }
-      }
-    }
-  }, [popForward, popBack, loadDirectory]);
+  const goBack = useCallback(() => navigateHistory("back"), [navigateHistory]);
+  const goForward = useCallback(() => navigateHistory("forward"), [navigateHistory]);
 
   const goUp = useCallback(() => {
     const parent = getParentPath(currentPathRef.current);
