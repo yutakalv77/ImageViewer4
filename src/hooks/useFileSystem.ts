@@ -26,6 +26,7 @@ export function useFileSystem() {
   const lastPhysicalPathRef = useRef("");
   const currentPathRef = useRef("");
   currentPathRef.current = currentPath;
+  const pendingNavPathRef = useRef<string | null>(null);
   const lastLoadIdRef = useRef(0);
   const lastEverythingParamsRef = useRef({ maxResults: 50, cliPath: "" });
 
@@ -115,32 +116,35 @@ export function useFileSystem() {
   });
 
   const goBack = useCallback(async () => {
-    const activePath = currentPathRef.current;
+    const activePath = pendingNavPathRef.current ?? currentPathRef.current;
     const previous = popBack(activePath);
     if (previous) {
-      currentPathRef.current = previous;
+      pendingNavPathRef.current = previous;
       const expectedLoadId = lastLoadIdRef.current + 1;
       const { maxResults, cliPath } = lastEverythingParamsRef.current;
       const ok = await loadDirectory(previous, true, maxResults, cliPath, "back");
-      // Only revert stack if this navigation actually failed (not superseded by a newer navigation)
-      if (!ok && lastLoadIdRef.current === expectedLoadId) {
-        currentPathRef.current = activePath;
-        popForward(previous);
+      if (lastLoadIdRef.current === expectedLoadId) {
+        pendingNavPathRef.current = null;
+        if (!ok) {
+          popForward(previous);
+        }
       }
     }
   }, [popBack, popForward, loadDirectory]);
 
   const goForward = useCallback(async () => {
-    const activePath = currentPathRef.current;
+    const activePath = pendingNavPathRef.current ?? currentPathRef.current;
     const next = popForward(activePath);
     if (next) {
-      currentPathRef.current = next;
+      pendingNavPathRef.current = next;
       const expectedLoadId = lastLoadIdRef.current + 1;
       const { maxResults, cliPath } = lastEverythingParamsRef.current;
       const ok = await loadDirectory(next, true, maxResults, cliPath, "forward");
-      if (!ok && lastLoadIdRef.current === expectedLoadId) {
-        currentPathRef.current = activePath;
-        popBack(next);
+      if (lastLoadIdRef.current === expectedLoadId) {
+        pendingNavPathRef.current = null;
+        if (!ok) {
+          popBack(next);
+        }
       }
     }
   }, [popForward, popBack, loadDirectory]);
