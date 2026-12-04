@@ -279,13 +279,36 @@ export function useWindow() {
     }
   }, [appWindow, isMaximized, isFullscreen]);
 
-  const startResizing = useCallback((direction: string) => {
-    // @ts-ignore
-    appWindow.startResizeDragging(direction);
+  const startResizing = useCallback(async (direction: string) => {
+    try {
+      if (typeof appWindow?.startResizeDragging === "function") {
+        // @ts-ignore
+        await appWindow.startResizeDragging(direction);
+      }
+    } catch (err) {
+      console.error("Failed to start resizing:", err);
+    }
   }, [appWindow]);
 
-  const minimize = useCallback(() => appWindow.minimize(), [appWindow]);
-  const close = useCallback(() => appWindow.close(), [appWindow]);
+  const minimize = useCallback(async () => {
+    try {
+      if (typeof appWindow?.minimize === "function") {
+        await appWindow.minimize();
+      }
+    } catch (err) {
+      console.error("Failed to minimize window:", err);
+    }
+  }, [appWindow]);
+
+  const close = useCallback(async () => {
+    try {
+      if (typeof appWindow?.close === "function") {
+        await appWindow.close();
+      }
+    } catch (err) {
+      console.error("Failed to close window:", err);
+    }
+  }, [appWindow]);
 
   return {
     os,

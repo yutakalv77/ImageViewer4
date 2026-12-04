@@ -280,6 +280,9 @@ async fn get_image_info(path: String, calculate_colors: bool) -> Result<ImageInf
 fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo, String> {
     if zip_handler::is_zip_path(&path) {
         if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
+            if inner_path.is_empty() {
+                return Err("Archive path does not specify an image entry".to_string());
+            }
             let start_time = std::time::Instant::now();
             let (bytes, _mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
 

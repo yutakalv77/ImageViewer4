@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -340,7 +340,7 @@ pub fn list_zip_entries(
         p
     };
 
-    let mut direct_dirs = BTreeSet::new();
+    let mut direct_dirs: HashMap<String, String> = HashMap::new();
     let mut direct_files = Vec::new();
     let mut exact_map = HashMap::with_capacity(archive.len());
     let mut lower_map = HashMap::with_capacity(archive.len());
@@ -381,7 +381,9 @@ pub fn list_zip_entries(
         if let Some(slash_idx) = rel_name.find('/') {
             let dir_name = &rel_name[..slash_idx];
             if !dir_name.is_empty() {
-                direct_dirs.insert(dir_name.to_string());
+                direct_dirs
+                    .entry(dir_name.to_lowercase())
+                    .or_insert_with(|| dir_name.to_string());
             }
         } else if !entry.is_dir() && is_supported_image_name(rel_name) {
             let size = Some(entry.size());
@@ -393,7 +395,7 @@ pub fn list_zip_entries(
     let mut result = Vec::new();
 
     // Add sub-directories first (sorted naturally)
-    let mut sorted_dirs: Vec<String> = direct_dirs.into_iter().collect();
+    let mut sorted_dirs: Vec<String> = direct_dirs.into_values().collect();
     sorted_dirs.sort_by(|a, b| natural_cmp(a, b));
 
     for dir_name in sorted_dirs {

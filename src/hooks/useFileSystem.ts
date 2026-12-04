@@ -24,6 +24,7 @@ export function useFileSystem() {
     prepareScrollForNavigation 
   } = useScrollManager();
   const lastPhysicalPathRef = useRef("");
+  const searchRootMapRef = useRef<Map<string, string>>(new Map());
   const currentPathRef = useRef("");
   currentPathRef.current = currentPath;
   const pendingNavPathRef = useRef<string | null>(null);
@@ -86,10 +87,14 @@ export function useFileSystem() {
       // 2. Local Search
       if (isSearchPath(path)) {
         const query = getSearchQuery(path);
-        const root = lastPhysicalPathRef.current;
+        const isHistoryNav = navType === "back" || navType === "forward";
+        const root = isHistoryNav
+          ? (searchRootMapRef.current.get(path) || lastPhysicalPathRef.current)
+          : (lastPhysicalPathRef.current || (!isVirtualPath(prevPath) ? prevPath : ""));
         if (!root) {
           return commitNavigation(path, []);
         }
+        searchRootMapRef.current.set(path, root);
         const results: EntryItem[] = await invoke("search_folders", { rootPath: root, query });
         return commitNavigation(path, results);
       }
