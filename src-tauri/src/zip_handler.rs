@@ -250,6 +250,25 @@ pub fn decode_entry_name(raw: &[u8]) -> String {
     }
 }
 
+/// Resolves an entry's decoded name and directory flag using the in-memory Central Directory
+/// when ASCII (identical across UTF-8, CP437, and Shift_JIS), falling back to `by_index`
+/// only when non-ASCII bytes are present so `decode_entry_name` can decode UTF-8/Shift_JIS.
+fn entry_name_fast<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    index: usize,
+) -> Option<(String, bool)> {
+    if let Some(raw_name) = archive.name_for_index(index) {
+        if raw_name.is_ascii() {
+            let is_dir = raw_name.ends_with('/') || raw_name.ends_with('\\');
+            return Some((raw_name.replace('\\', "/"), is_dir));
+        }
+    }
+    let entry = archive.by_index(index).ok()?;
+    let is_dir = entry.is_dir();
+    let decoded = decode_entry_name(entry.name_raw()).replace('\\', "/");
+    Some((decoded, is_dir))
+}
+
 /// Searches for an entry by path in the ZIP archive, matching against decoded names.
 pub fn find_entry_index<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>, target_path: &str) -> Option<usize> {
     let normalized_target = target_path.trim_matches(['/', '\\']).replace('\\', "/");
@@ -257,9 +276,8 @@ pub fn find_entry_index<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R
     
     let mut case_insensitive_match = None;
     for i in 0..archive.len() {
-        if let Ok(entry) = archive.by_index(i) {
-            let decoded = decode_entry_name(entry.name_raw()).replace('\\', "/");
-            let normalized_decoded = decoded.trim_matches(['/', '\\']).to_string();
+        if let Some((decoded, _)) = entry_name_fast(archive, i) {
+            let normalized_decoded = decoded.trim_matches(['/', '\\']);
             if normalized_decoded == normalized_target {
                 return Some(i);
             }
@@ -288,11 +306,10 @@ fn find_or_build_entry_index<R: Read + std::io::Seek>(
     let mut exact_map = HashMap::with_capacity(archive.len());
     let mut lower_map = HashMap::with_capacity(archive.len());
     for i in 0..archive.len() {
-        if let Ok(entry) = archive.by_index(i) {
-            if entry.is_dir() {
+        if let Some((decoded, is_dir)) = entry_name_fast(archive, i) {
+            if is_dir {
                 continue;
             }
-            let decoded = decode_entry_name(entry.name_raw()).replace('\\', "/");
             let normalized_decoded = decoded.trim_matches(['/', '\\']).to_string();
             if !normalized_decoded.is_empty() {
                 let lower = normalized_decoded.to_lowercase();
@@ -362,11 +379,10 @@ pub fn list_zip_entries(
     let mut lower_map = HashMap::with_capacity(archive.len());
 
     for i in 0..archive.len() {
-        let Ok(entry) = archive.by_index(i) else { continue; };
-        let raw_entry_name = decode_entry_name(entry.name_raw()).replace('\\', "/");
+        let Some((raw_entry_name, is_dir)) = entry_name_fast(&mut archive, i) else { continue; };
         let entry_name = raw_entry_name.trim_start_matches('/');
 
-        if !entry.is_dir() {
+        if !is_dir {
             let normalized_full = entry_name.trim_end_matches('/');
             if !normalized_full.is_empty() {
                 let lower = normalized_full.to_lowercase();
@@ -396,9 +412,15 @@ pub fn list_zip_entries(
                     .entry(dir_name.to_lowercase())
                     .or_insert_with(|| dir_name.to_string());
             }
-        } else if !entry.is_dir() && is_supported_image_name(rel_name) {
-            let size = Some(entry.size());
-            let modified = entry.last_modified().and_then(zip_datetime_to_timestamp);
+        } else if !is_dir && is_supported_image_name(rel_name) {
+            let (size, modified) = if let Ok(entry) = archive.by_index(i) {
+                (
+                    Some(entry.size()),
+                    entry.last_modified().and_then(zip_datetime_to_timestamp),
+                )
+            } else {
+                (None, None)
+            };
             direct_files.push((rel_name.to_string(), size, modified));
         }
     }
@@ -513,9 +535,8 @@ pub fn read_first_image_bytes(zip_path: &Path) -> Result<(Vec<u8>, String, &'sta
 
     let mut image_candidates: Vec<(usize, String)> = Vec::new();
     for i in 0..archive.len() {
-        if let Ok(entry) = archive.by_index(i) {
-            let decoded_name = decode_entry_name(entry.name_raw()).replace('\\', "/");
-            if !entry.is_dir()
+        if let Some((decoded_name, is_dir)) = entry_name_fast(&mut archive, i) {
+            if !is_dir
                 && is_supported_image_name(&decoded_name)
                 && !Path::new(&decoded_name)
                     .extension()
