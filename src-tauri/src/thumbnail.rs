@@ -1068,6 +1068,14 @@ pub fn get_or_create_thumbnail(
                 });
             } else {
                 // Specific image inside ZIP
+                if Path::new(&inner_path)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("svg"))
+                    .unwrap_or(false)
+                {
+                    return Ok(String::new());
+                }
                 let normalized_virtual = crate::zip_handler::make_zip_path(&zip_path, &inner_path);
                 let virtual_p = Path::new(&normalized_virtual);
                 if let Some(cached) = get_cached_thumbnail_path(&cache_dir, virtual_p, zip_modified, zip_size, size) {

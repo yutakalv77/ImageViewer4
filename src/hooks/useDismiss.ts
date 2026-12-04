@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 interface UseDismissOptions {
   /**
@@ -29,6 +29,9 @@ export function useDismiss(
     blur = true,
   } = options;
 
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -44,18 +47,18 @@ export function useDismiss(
         }
       }
 
-      onDismiss();
+      onDismissRef.current();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (escapeKey && e.key === "Escape") {
-        onDismiss();
+        onDismissRef.current();
       }
     };
 
     const handleWindowBlur = () => {
       if (blur) {
-        onDismiss();
+        onDismissRef.current();
       }
     };
 
@@ -69,5 +72,5 @@ export function useDismiss(
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("blur", handleWindowBlur);
     };
-  }, [isOpen, onDismiss, ignoreSelectors.join(","), escapeKey, blur]);
+  }, [isOpen, ignoreSelectors.join(","), escapeKey, blur]);
 }

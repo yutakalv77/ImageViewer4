@@ -246,7 +246,8 @@ export function getBreadcrumbs(
   const crumbs: BreadcrumbItem[] = [];
 
   if (isWindows) {
-    let accumulatedPath = "";
+    const isUnc = currentPath.startsWith("\\\\");
+    let accumulatedPath = isUnc ? "\\\\" : "";
     for (let i = 0; i < parts.length; i++) {
       accumulatedPath += (i === 0 ? "" : separator) + parts[i];
       crumbs.push({

@@ -51,18 +51,18 @@ export function useFavoritesModal() {
     [setViewerState, loadDirectory, onClose]
   );
 
-  const handleSort = useCallback(
-    (key: FavoriteSortKey) => {
-      setSortOrder((prevOrder) => {
-        if (sortKey === key) {
-          return prevOrder === "asc" ? "desc" : "asc";
-        }
-        return "asc";
-      });
-      setSortKey(key);
-    },
-    [sortKey]
-  );
+  const sortKeyRef = useRef(sortKey);
+  sortKeyRef.current = sortKey;
+
+  const handleSort = useCallback((key: FavoriteSortKey) => {
+    setSortOrder((prevOrder) => {
+      if (sortKeyRef.current === key) {
+        return prevOrder === "asc" ? "desc" : "asc";
+      }
+      return "asc";
+    });
+    setSortKey(key);
+  }, []);
 
   const sortedFavorites = useMemo(() => {
     if (!sortKey) return tempFavorites;

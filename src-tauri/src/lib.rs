@@ -170,14 +170,17 @@ fn count_unique_colors(img: &image::DynamicImage) -> usize {
 }
 
 fn get_image_order_in_folder(path: &Path) -> String {
-    let (Some(parent), Some(full_path_str)) = (path.parent(), path.to_str()) else {
+    let (Some(parent), Some(target_name)) = (
+        path.parent(),
+        path.file_name().and_then(|n| n.to_str()),
+    ) else {
         return "0 / 0".to_string();
     };
     let Ok(entries) = fs::read_dir(parent) else {
         return "0 / 0".to_string();
     };
 
-    let target_lower = full_path_str.to_lowercase();
+    let target_lower = target_name.to_lowercase();
     let mut total: usize = 0;
     let mut less_than_target: usize = 0;
     let mut found = false;
@@ -189,9 +192,11 @@ fn get_image_order_in_folder(path: &Path) -> String {
             continue;
         }
         total += 1;
-        let cand = p.to_string_lossy();
-        let cand_lower = cand.to_lowercase();
-        if !found && (cand == full_path_str || cand.eq_ignore_ascii_case(full_path_str)) {
+        let Some(cand_name) = p.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let cand_lower = cand_name.to_lowercase();
+        if !found && cand_lower == target_lower {
             found = true;
         } else if cand_lower < target_lower {
             less_than_target += 1;

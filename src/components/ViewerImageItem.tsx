@@ -141,7 +141,7 @@ export function ViewerImageItem({
       ownedTimerRef.current = timer;
       clickTimerRef.current = timer;
     },
-    [isMagnifierActive, isZoomed, readingDirection, onNext, onPrev]
+    [isMagnifierActive, isZoomed, readingDirection, onNext, onPrev, clickTimerRef]
   );
 
   const handleDoubleClick = useCallback(
@@ -154,7 +154,7 @@ export function ViewerImageItem({
       ownedTimerRef.current = null;
       onDoubleClick?.(e);
     },
-    [onDoubleClick]
+    [onDoubleClick, clickTimerRef]
   );
 
   const transformStyle = transform
@@ -164,7 +164,12 @@ export function ViewerImageItem({
   return (
     <div ref={wrapperRef} className="viewer-image-wrapper">
       {hasError ? (
-        <div className="viewer-image-error" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="viewer-image-error"
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
           <div className="error-icon">⚠️</div>
           <div className="error-filename">{image.name}</div>
           <div className="error-text">画像を読み込めませんでした</div>
