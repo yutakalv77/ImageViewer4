@@ -30,6 +30,9 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   const fetchInfo = useCallback(async (isCancelled?: () => boolean) => {
     try {
       setLoading(true);
@@ -43,6 +46,7 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
     } catch (err) {
       if (!isCancelled?.()) {
         console.error("Failed to get image info:", err);
+        onCloseRef.current();
       }
     } finally {
       if (!isCancelled?.()) {
@@ -62,7 +66,7 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
   // Initial centering
   useEffect(() => {
     if (!loading && info && !isInitialized) {
-      const x = (window.innerWidth - 550) / 2;
+      const x = Math.max(0, (window.innerWidth - 550) / 2);
       const y = (window.innerHeight - 500) / 2;
       setPos({ x, y: Math.max(20, y) });
       setIsInitialized(true);
@@ -137,7 +141,11 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
       >
         <div className="settings-header window-title-bar" onMouseDown={handleMouseDown}>
           <h2>{t('image_info.title')}</h2>
-          <button className="close-button" onClick={onClose}>&times;</button>
+          <button
+            className="close-button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={onClose}
+          >&times;</button>
         </div>
         
         <div className="image-info-body">

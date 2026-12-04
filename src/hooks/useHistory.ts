@@ -88,7 +88,7 @@ export function useHistory(storagePath: string, retentionDays: number) {
       } catch (e) {
         console.error("Failed to load history:", e);
         if (!cancelled) {
-          skipNextSaveRef.current = true;
+          skipNextSaveRef.current = false;
           canAutoSaveRef.current = false;
         }
       } finally {

@@ -212,8 +212,14 @@ pub fn generate_thumbnail_from_bytes(
         }
     }
 
-    let img = image::load_from_memory(bytes)
+    let mut img = image::load_from_memory(bytes)
         .map_err(|e| format!("Failed to decode image from memory: {}", e))?;
+
+    if let Some(orientation) = extract_jpeg_orientation(bytes) {
+        if orientation > 1 {
+            img = apply_exif_orientation(img, orientation);
+        }
+    }
 
     let resized = if img.color().has_alpha() {
         let rgba = img.to_rgba8();
@@ -341,6 +347,95 @@ pub fn dynamic_image_to_rgb(img: &image::DynamicImage) -> image::RgbImage {
         rgba_to_rgb_with_white_bg(w, h, rgba.as_raw()).unwrap_or_else(|_| img.to_rgb8())
     } else {
         img.to_rgb8()
+    }
+}
+
+fn parse_tiff_orientation(tiff: &[u8]) -> Option<u16> {
+    if tiff.len() < 8 {
+        return None;
+    }
+    let is_le = match &tiff[0..2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let read_u16 = |buf: &[u8], offset: usize| -> Option<u16> {
+        let b = buf.get(offset..offset + 2)?;
+        Some(if is_le { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) })
+    };
+    let read_u32 = |buf: &[u8], offset: usize| -> Option<u32> {
+        let b = buf.get(offset..offset + 4)?;
+        Some(if is_le { u32::from_le_bytes([b[0], b[1], b[2], b[3]]) } else { u32::from_be_bytes([b[0], b[1], b[2], b[3]]) })
+    };
+    if read_u16(tiff, 2)? != 42 {
+        return None;
+    }
+    let ifd0_offset = read_u32(tiff, 4)? as usize;
+    if ifd0_offset >= tiff.len() {
+        return None;
+    }
+    let ifd0_entries = read_u16(tiff, ifd0_offset)? as usize;
+    for i in 0..ifd0_entries {
+        let entry_pos = ifd0_offset.checked_add(2)?.checked_add(i.checked_mul(12)?)?;
+        if read_u16(tiff, entry_pos) == Some(0x0112) {
+            return read_u16(tiff, entry_pos.checked_add(8)?);
+        }
+    }
+    None
+}
+
+fn find_jpeg_exif_tiff(data: &[u8]) -> Option<&[u8]> {
+    if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
+        return None;
+    }
+    let mut pos = 2;
+    while pos + 4 <= data.len() {
+        if data[pos] != 0xFF {
+            pos += 1;
+            continue;
+        }
+        let marker = data[pos + 1];
+        if marker == 0x00 || marker == 0xFF {
+            pos += 1;
+            continue;
+        }
+        if marker == 0xDA || marker == 0xD9 {
+            break;
+        }
+        let seg_len = u16::from_be_bytes([data[pos + 2], data[pos + 3]]) as usize;
+        if seg_len < 2 {
+            break;
+        }
+        let seg_end = pos + 2 + seg_len;
+        if seg_end > data.len() {
+            break;
+        }
+        if marker == 0xE1 {
+            let app1_data = &data[pos + 4..seg_end];
+            if app1_data.len() >= 14 && &app1_data[..6] == b"Exif\0\0" {
+                return Some(&app1_data[6..]);
+            }
+        }
+        pos = seg_end;
+    }
+    None
+}
+
+fn extract_jpeg_orientation(data: &[u8]) -> Option<u16> {
+    let tiff = find_jpeg_exif_tiff(data)?;
+    parse_tiff_orientation(tiff)
+}
+
+fn apply_exif_orientation(img: image::DynamicImage, orientation: u16) -> image::DynamicImage {
+    match orientation {
+        2 => img.fliph(),
+        3 => img.rotate180(),
+        4 => img.flipv(),
+        5 => img.rotate90().fliph(),
+        6 => img.rotate90(),
+        7 => img.rotate270().fliph(),
+        8 => img.rotate270(),
+        _ => img,
     }
 }
 
@@ -589,8 +684,20 @@ pub fn generate_webp_thumbnail_fast(
 }
 
 pub fn generate_thumbnail(source_path: &Path, target_cache_path: &Path, max_size: u32) -> Result<PathBuf, String> {
-    let img = image::open(source_path)
+    let mut img = image::open(source_path)
         .map_err(|e| format!("Failed to open image {:?}: {}", source_path, e))?;
+
+    if let Ok(mut f) = fs::File::open(source_path) {
+        use std::io::Read;
+        let mut header = vec![0u8; 65536];
+        if let Ok(n) = f.read(&mut header) {
+            if let Some(orientation) = extract_jpeg_orientation(&header[..n]) {
+                if orientation > 1 {
+                    img = apply_exif_orientation(img, orientation);
+                }
+            }
+        }
+    }
 
     let resized = if img.color().has_alpha() {
         let rgba = img.to_rgba8();

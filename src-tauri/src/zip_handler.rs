@@ -108,7 +108,7 @@ pub fn is_zip_path(path_str: &str) -> bool {
         return true;
     }
     let p = Path::new(path_str);
-    is_zip_file(p)
+    is_zip_file(p) && !p.is_dir()
 }
 
 /// Parses a path string into (zip_file_path, inner_relative_path).
@@ -122,7 +122,7 @@ pub fn parse_zip_path(path_str: &str) -> Option<(PathBuf, String)> {
         Some((PathBuf::from(zip_part), cleaned_inner))
     } else {
         let p = Path::new(path_str);
-        if is_zip_file(p) {
+        if is_zip_file(p) && !p.is_dir() {
             Some((p.to_path_buf(), String::new()))
         } else {
             None
@@ -346,7 +346,7 @@ pub fn list_zip_entries(
     let mut lower_map = HashMap::with_capacity(archive.len());
 
     for i in 0..archive.len() {
-        let entry = archive.by_index(i).map_err(|e| format!("Failed to read entry {}: {}", i, e))?;
+        let Ok(entry) = archive.by_index(i) else { continue; };
         let raw_entry_name = decode_entry_name(entry.name_raw()).replace('\\', "/");
         let entry_name = raw_entry_name.trim_start_matches('/');
 

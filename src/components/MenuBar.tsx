@@ -409,10 +409,8 @@ export function MenuBar({
         {/* 6. 設定 */}
         <div className="menu-item" onMouseDown={(e) => e.stopPropagation()}>
           <button 
-            className={`menu-button ${activeMenu === "settings" ? "active" : ""}`}
+            className="menu-button"
             onClick={() => { setIsSettingsOpen(true); closeMenu(); }}
-            onMouseEnter={() => handleMenuHover("settings")}
-            onMouseLeave={() => handleMenuButtonLeave("settings")}
           >
             {t('menu.settings')}
           </button>
@@ -421,10 +419,8 @@ export function MenuBar({
         {/* 7. ヘルプ */}
         <div className="menu-item" onMouseDown={(e) => e.stopPropagation()}>
           <button 
-            className={`menu-button ${activeMenu === "help" ? "active" : ""}`}
-            onClick={() => handleMenuClick("help")}
-            onMouseEnter={() => handleMenuHover("help")}
-            onMouseLeave={() => handleMenuButtonLeave("help")}
+            className="menu-button"
+            onClick={closeMenu}
           >
             {t('menu.help')}
           </button>

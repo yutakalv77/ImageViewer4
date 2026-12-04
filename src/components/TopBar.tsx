@@ -98,7 +98,7 @@ export function TopBar({
   const breadcrumbs = useMemo(() => getBreadcrumbs(currentPath, t), [currentPath, t]);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && searchQuery.trim()) {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && searchQuery.trim()) {
       const targetScope = determineSearchScope({
         isShiftKey: e.shiftKey,
         activeScope: currentScope,
