@@ -235,16 +235,16 @@ export const Gallery = React.memo(function Gallery({
       }
     };
 
-    const galleryEl = galleryRef.current;
-    if (galleryEl) {
-      galleryEl.addEventListener("wheel", handleWheel, { passive: false });
+    const containerEl = mainContentRef.current;
+    if (containerEl) {
+      containerEl.addEventListener("wheel", handleWheel, { passive: false });
     }
     return () => {
-      if (galleryEl) {
-        galleryEl.removeEventListener("wheel", handleWheel);
+      if (containerEl) {
+        containerEl.removeEventListener("wheel", handleWheel);
       }
     };
-  }, [galleryRef, onUpdateThumbnailSize]);
+  }, [onUpdateThumbnailSize]);
 
   // Reset navigation state when path changes
   useEffect(() => {
