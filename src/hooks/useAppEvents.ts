@@ -103,7 +103,7 @@ export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
       }
 
       if (currentState.isViewerOpen) {
-        if (document.querySelector(".settings-overlay, .rename-modal-overlay, .modal-overlay")) {
+        if (document.querySelector(".settings-overlay, .settings-window-overlay, .image-info-overlay, .rename-modal-overlay, .modal-overlay, .menu-dropdown, .context-menu")) {
           return;
         }
         if (e.key.toLowerCase() === "f") {
