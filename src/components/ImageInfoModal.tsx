@@ -110,6 +110,18 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
     };
   }, [isDraggingState, handleMouseMove, handleMouseUp]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.isComposing && e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   if (loading && !info) return null;
   if (!info) return null;
 

@@ -209,6 +209,16 @@ pub fn save_image_as_thumbnail(img: &image::RgbImage, target_cache_path: &Path) 
     Ok(target_cache_path.to_path_buf())
 }
 
+fn resize_dynamic_image_to_rgb(img: image::DynamicImage, max_size: u32) -> Result<image::RgbImage, String> {
+    if img.color().has_alpha() {
+        let rgba = img.into_rgba8();
+        resize_rgba_to_rgb_fast(rgba.width(), rgba.height(), rgba.as_raw(), max_size)
+    } else {
+        let rgb = img.into_rgb8();
+        resize_image_fast(&rgb, max_size)
+    }
+}
+
 pub fn generate_thumbnail_from_bytes(
     bytes: &[u8],
     target_cache_path: &Path,
@@ -230,13 +240,7 @@ pub fn generate_thumbnail_from_bytes(
         }
     }
 
-    let resized = if img.color().has_alpha() {
-        let rgba = img.to_rgba8();
-        resize_rgba_to_rgb_fast(rgba.width(), rgba.height(), rgba.as_raw(), max_size)?
-    } else {
-        let rgb = img.to_rgb8();
-        resize_image_fast(&rgb, max_size)?
-    };
+    let resized = resize_dynamic_image_to_rgb(img, max_size)?;
 
     save_image_as_thumbnail(&resized, target_cache_path)
 }
@@ -722,13 +726,7 @@ pub fn generate_thumbnail(source_path: &Path, target_cache_path: &Path, max_size
         }
     }
 
-    let resized = if img.color().has_alpha() {
-        let rgba = img.to_rgba8();
-        resize_rgba_to_rgb_fast(rgba.width(), rgba.height(), rgba.as_raw(), max_size)?
-    } else {
-        let rgb = img.to_rgb8();
-        resize_image_fast(&rgb, max_size)?
-    };
+    let resized = resize_dynamic_image_to_rgb(img, max_size)?;
 
     save_image_as_thumbnail(&resized, target_cache_path)
 }
