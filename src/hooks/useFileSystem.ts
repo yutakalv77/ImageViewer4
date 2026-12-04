@@ -47,6 +47,14 @@ export function useFileSystem() {
     return true;
   }, []);
 
+  const {
+    pushToHistory,
+    popBack,
+    popForward,
+    canGoBack,
+    canGoForward,
+  } = history;
+
   const loadDirectory = useCallback(async (path: string, skipHistory = false, maxResults = 50, cliPath = "", navType: NavigationType = "open"): Promise<boolean> => {
     if (!path) return false;
 
@@ -58,7 +66,7 @@ export function useFileSystem() {
         return false;
       }
       if (!skipHistory && prevPath && prevPath !== resolvedPath) {
-        history.pushToHistory(prevPath);
+        pushToHistory(prevPath);
       }
       prepareScrollForNavigation(resolvedPath, prevPath, navType);
       return true;
@@ -97,7 +105,7 @@ export function useFileSystem() {
       updateStateIfLatest(loadId, { error: e instanceof Error ? e.message : String(e) });
       return false;
     }
-  }, [history, prepareScrollForNavigation, updateStateIfLatest]);
+  }, [pushToHistory, prepareScrollForNavigation, updateStateIfLatest]);
 
   const fileSearch = useFileSearch({
     loadDirectory,
@@ -108,27 +116,34 @@ export function useFileSystem() {
 
   const goBack = useCallback(async () => {
     const activePath = currentPathRef.current;
-    const previous = history.popBack(activePath);
+    const previous = popBack(activePath);
     if (previous) {
+      currentPathRef.current = previous;
+      const expectedLoadId = lastLoadIdRef.current + 1;
       const { maxResults, cliPath } = lastEverythingParamsRef.current;
       const ok = await loadDirectory(previous, true, maxResults, cliPath, "back");
-      if (!ok) {
-        history.popForward(previous);
+      // Only revert stack if this navigation actually failed (not superseded by a newer navigation)
+      if (!ok && lastLoadIdRef.current === expectedLoadId) {
+        currentPathRef.current = activePath;
+        popForward(previous);
       }
     }
-  }, [history, loadDirectory]);
+  }, [popBack, popForward, loadDirectory]);
 
   const goForward = useCallback(async () => {
     const activePath = currentPathRef.current;
-    const next = history.popForward(activePath);
+    const next = popForward(activePath);
     if (next) {
+      currentPathRef.current = next;
+      const expectedLoadId = lastLoadIdRef.current + 1;
       const { maxResults, cliPath } = lastEverythingParamsRef.current;
       const ok = await loadDirectory(next, true, maxResults, cliPath, "forward");
-      if (!ok) {
-        history.popBack(next);
+      if (!ok && lastLoadIdRef.current === expectedLoadId) {
+        currentPathRef.current = activePath;
+        popBack(next);
       }
     }
-  }, [history, loadDirectory]);
+  }, [popForward, popBack, loadDirectory]);
 
   const goUp = useCallback(() => {
     const parent = getParentPath(currentPathRef.current);
@@ -143,8 +158,8 @@ export function useFileSystem() {
     setEntries,
     loading,
     error,
-    canGoBack: history.canGoBack,
-    canGoForward: history.canGoForward,
+    canGoBack,
+    canGoForward,
     loadDirectory,
     searchFolders: fileSearch.searchFolders,
     everythingSearch: fileSearch.everythingSearch,
@@ -164,8 +179,8 @@ export function useFileSystem() {
     entries,
     loading,
     error,
-    history.canGoBack,
-    history.canGoForward,
+    canGoBack,
+    canGoForward,
     loadDirectory,
     fileSearch.searchFolders,
     fileSearch.everythingSearch,

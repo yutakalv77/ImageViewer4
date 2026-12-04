@@ -89,6 +89,13 @@ export function subscribeThumbnailCache(listener: ThumbnailCacheListener): () =>
 }
 
 /**
+ * Removes a cached thumbnail path from memory (e.g., when the cached file fails to load).
+ */
+export function removeCachedThumbnailPath(path: string): void {
+  thumbnailMemoryCache.delete(path);
+}
+
+/**
  * Clears all cached thumbnail paths in memory.
  */
 export function clearThumbnailMemoryCache(): void {

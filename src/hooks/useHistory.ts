@@ -9,24 +9,31 @@ export function useHistory(storagePath: string, retentionDays: number) {
   const loadedStoragePathRef = useRef<string | null>(null);
   const skipNextSaveRef = useRef(false);
   const canAutoSaveRef = useRef(false);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const retentionDaysRef = useRef(retentionDays);
+  retentionDaysRef.current = retentionDays;
 
   const getHistoryFilePath = useCallback(async (targetStoragePath: string) => {
     if (!targetStoragePath) return null;
     return await join(targetStoragePath, "history.json");
   }, []);
 
-  const saveHistory = useCallback(async (newHistory: HistoryEntry[], targetStoragePath: string) => {
-    const filePath = await getHistoryFilePath(targetStoragePath);
-    if (!filePath || !targetStoragePath) return;
+  const saveHistory = useCallback((newHistory: HistoryEntry[], targetStoragePath: string) => {
+    const task = saveQueueRef.current.then(async () => {
+      const filePath = await getHistoryFilePath(targetStoragePath);
+      if (!filePath || !targetStoragePath) return;
 
-    try {
-      if (!(await exists(targetStoragePath))) {
-        await mkdir(targetStoragePath, { recursive: true });
+      try {
+        if (!(await exists(targetStoragePath))) {
+          await mkdir(targetStoragePath, { recursive: true });
+        }
+        await writeTextFile(filePath, JSON.stringify(newHistory, null, 2));
+      } catch (e) {
+        console.error("Failed to save history:", e);
       }
-      await writeTextFile(filePath, JSON.stringify(newHistory, null, 2));
-    } catch (e) {
-      console.error("Failed to save history:", e);
-    }
+    });
+    saveQueueRef.current = task;
+    return task;
   }, [getHistoryFilePath]);
 
   const recordHistory = useCallback((path: string) => {
@@ -63,9 +70,10 @@ export function useHistory(storagePath: string, retentionDays: number) {
           const data: HistoryEntry[] = JSON.parse(content);
 
           const now = Date.now();
+          const days = retentionDaysRef.current;
           const pruned = data.filter(entry => {
             const diffDays = (now - entry.lastVisited) / (1000 * 60 * 60 * 24);
-            return diffDays <= retentionDays;
+            return diffDays <= days;
           });
 
           skipNextSaveRef.current = true;
@@ -94,7 +102,7 @@ export function useHistory(storagePath: string, retentionDays: number) {
     return () => {
       cancelled = true;
     };
-  }, [storagePath, retentionDays, getHistoryFilePath]);
+  }, [storagePath, getHistoryFilePath]);
 
   useEffect(() => {
     if (!isLoaded || !canAutoSaveRef.current || loadedStoragePathRef.current !== storagePath) {

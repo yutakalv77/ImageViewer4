@@ -1,7 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { EntryItem } from "../types";
-import { getCachedThumbnailPath, setCachedThumbnailPath, subscribeThumbnailPath } from "../utils/thumbnailCache";
+import {
+  getCachedThumbnailPath,
+  setCachedThumbnailPath,
+  removeCachedThumbnailPath,
+  subscribeThumbnailPath,
+} from "../utils/thumbnailCache";
 
 export interface UseThumbnailResult {
   thumbSrc: string | null;
@@ -120,10 +125,15 @@ export function useThumbnail(
     }
   }, [entry.path, thumbSrc, hasError, elementRef]);
 
+  const handleImageError = useCallback(() => {
+    removeCachedThumbnailPath(entry.path);
+    setHasError(true);
+  }, [entry.path]);
+
   return {
     thumbSrc,
     isLoading,
     hasError,
-    onError: () => setHasError(true),
+    onError: handleImageError,
   };
 }

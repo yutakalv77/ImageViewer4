@@ -322,7 +322,7 @@ export function useZoomPan({
     hasDraggedRef.current = false;
   }, []);
 
-  return {
+  return useMemo(() => ({
     scale,
     offset,
     isZoomed,
@@ -339,5 +339,22 @@ export function useZoomPan({
     handleMouseUp,
     handleDoubleClick,
     clearHasDragged,
-  };
+  }), [
+    scale,
+    offset,
+    isZoomed,
+    isDragging,
+    hasDragged,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    setActualSize,
+    toggleActualSize,
+    handleWheel,
+    handleMouseDown,
+    handleMouseMove,
+    handleMouseUp,
+    handleDoubleClick,
+    clearHasDragged,
+  ]);
 }

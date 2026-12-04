@@ -46,6 +46,10 @@ pub fn fnv1a_hash_128(data: &str) -> u128 {
 }
 
 pub fn get_thumbnail_cache_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    static CACHED_DIR: OnceLock<PathBuf> = OnceLock::new();
+    if let Some(dir) = CACHED_DIR.get() {
+        return Ok(dir.clone());
+    }
     let cache_dir = app
         .path()
         .app_cache_dir()
@@ -54,6 +58,7 @@ pub fn get_thumbnail_cache_dir(app: &tauri::AppHandle) -> Result<PathBuf, String
     if !cache_dir.exists() {
         fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
     }
+    let _ = CACHED_DIR.set(cache_dir.clone());
     Ok(cache_dir)
 }
 
@@ -299,9 +304,16 @@ pub fn resize_rgba_to_rgb_fast(
         return Err("Zero dimension for resized thumbnail".to_string());
     }
 
-    let expected_len = (src_w as usize) * (src_h as usize) * 4;
+    let expected_len = (src_w as usize)
+        .checked_mul(src_h as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| format!("RGBA image dimensions overflow buffer size: {}x{}", src_w, src_h))?;
     if src_rgba.len() < expected_len {
         return Err("RGBA source buffer too small".to_string());
+    }
+
+    if src_w == dst_w && src_h == dst_h {
+        return rgba_to_rgb_with_white_bg(src_w, src_h, &src_rgba[..expected_len]);
     }
 
     let src_ref = fr::images::ImageRef::new(src_w, src_h, &src_rgba[..expected_len], fr::PixelType::U8x4)

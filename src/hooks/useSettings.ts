@@ -56,6 +56,8 @@ export function useSettings() {
 
 
   const [isLoaded, setIsLoaded] = useState(false);
+  const isLoadedRef = useRef(false);
+  isLoadedRef.current = isLoaded;
   const skipNextThumbSaveRef = useRef(true);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -128,18 +130,23 @@ export function useSettings() {
   }, [theme]);
 
   useEffect(() => {
+    let cancelled = false;
     const loadSettings = async () => {
       try {
         const appDir = await appDataDir();
         const configPath = await join(appDir, "config.json");
-        
+        if (cancelled) return;
+
         if (!(await exists(configPath))) {
-          setDataStoragePath(appDir);
-          setIsLoaded(true);
+          if (!cancelled) {
+            setDataStoragePath(appDir);
+            setIsLoaded(true);
+          }
           return;
         }
 
         const content = await readTextFile(configPath);
+        if (cancelled) return;
         const config = JSON.parse(content);
         
         if (config.dataStoragePath) {
@@ -179,13 +186,16 @@ export function useSettings() {
         if (config.highPerformanceMode !== undefined) setHighPerformanceMode(Boolean(config.highPerformanceMode));
         if (config.confirmDelete !== undefined) setConfirmDelete(Boolean(config.confirmDelete));
 
-        setIsLoaded(true);
+        if (!cancelled) setIsLoaded(true);
       } catch (e) {
         console.error("Failed to load settings:", e);
-        setIsLoaded(true);
+        if (!cancelled) setIsLoaded(true);
       }
     };
     loadSettings();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const saveSettings = useCallback((updates: Record<string, unknown>) => {
@@ -203,11 +213,16 @@ export function useSettings() {
           currentConfig = JSON.parse(content);
         }
 
-        const newConfig = {
-          ...currentConfig,
-          ...latestSettingsRef.current,
-          ...updates,
-        };
+        const newConfig = isLoadedRef.current
+          ? {
+              ...currentConfig,
+              ...latestSettingsRef.current,
+              ...updates,
+            }
+          : {
+              ...currentConfig,
+              ...updates,
+            };
 
         await writeTextFile(configPath, JSON.stringify(newConfig, null, 2));
       } catch (e) {

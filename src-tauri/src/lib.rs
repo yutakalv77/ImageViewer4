@@ -207,11 +207,57 @@ fn format_label_from_reader(format_type: Option<image::ImageFormat>, path: &Path
     }
 }
 
-fn inspect_image_header(
-    reader: image::io::Reader<impl std::io::BufRead + std::io::Seek>,
+fn inspect_image_header<R: std::io::BufRead + std::io::Seek>(
+    reader: image::io::Reader<R>,
 ) -> Result<(u32, u32, u32), image::ImageError> {
-    let (w, h) = reader.into_dimensions()?;
-    Ok((w, h, 24))
+    use image::{ImageDecoder, ImageFormat};
+    let fmt = reader.format();
+    let inner = reader.into_inner();
+    match fmt {
+        Some(ImageFormat::Png) => {
+            let d = image::codecs::png::PngDecoder::new(inner)?;
+            let (w, h) = d.dimensions();
+            Ok((w, h, d.color_type().bits_per_pixel() as u32))
+        }
+        Some(ImageFormat::Jpeg) => {
+            let d = image::codecs::jpeg::JpegDecoder::new(inner)?;
+            let (w, h) = d.dimensions();
+            Ok((w, h, d.color_type().bits_per_pixel() as u32))
+        }
+        Some(ImageFormat::Gif) => {
+            let d = image::codecs::gif::GifDecoder::new(inner)?;
+            let (w, h) = d.dimensions();
+            Ok((w, h, d.color_type().bits_per_pixel() as u32))
+        }
+        Some(ImageFormat::Bmp) => {
+            let d = image::codecs::bmp::BmpDecoder::new(inner)?;
+            let (w, h) = d.dimensions();
+            Ok((w, h, d.color_type().bits_per_pixel() as u32))
+        }
+        Some(ImageFormat::WebP) => {
+            let d = image::codecs::webp::WebPDecoder::new(inner)?;
+            let (w, h) = d.dimensions();
+            Ok((w, h, d.color_type().bits_per_pixel() as u32))
+        }
+        Some(ImageFormat::Tiff) => {
+            let d = image::codecs::tiff::TiffDecoder::new(inner)?;
+            let (w, h) = d.dimensions();
+            Ok((w, h, d.color_type().bits_per_pixel() as u32))
+        }
+        Some(ImageFormat::Ico) => {
+            let d = image::codecs::ico::IcoDecoder::new(inner)?;
+            let (w, h) = d.dimensions();
+            Ok((w, h, d.color_type().bits_per_pixel() as u32))
+        }
+        _ => {
+            let mut r = image::io::Reader::new(inner);
+            if let Some(f) = fmt {
+                r.set_format(f);
+            }
+            let (w, h) = r.into_dimensions()?;
+            Ok((w, h, 24))
+        }
+    }
 }
 
 #[tauri::command]
@@ -226,7 +272,6 @@ fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo
         if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
             let start_time = std::time::Instant::now();
             let (bytes, _mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
-            let load_time_ms = start_time.elapsed().as_millis() as u64;
 
             let reader = image::io::Reader::new(std::io::Cursor::new(&bytes))
                 .with_guessed_format()
@@ -255,6 +300,7 @@ fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo
                     }
                 }
             };
+            let load_time_ms = start_time.elapsed().as_millis() as u64;
             let size_bytes = bytes.len() as u64;
             let name = Path::new(&inner_path)
                 .file_name()

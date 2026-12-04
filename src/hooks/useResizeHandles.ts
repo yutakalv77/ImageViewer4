@@ -59,6 +59,7 @@ export function useResizeHandles({
       const cleanup = () => {
         window.removeEventListener("mousemove", onMouseMove);
         window.removeEventListener("mouseup", onMouseUp);
+        window.removeEventListener("blur", cleanup);
         cleanupRef.current = null;
       };
       cleanupRef.current = cleanup;
@@ -103,6 +104,7 @@ export function useResizeHandles({
 
       window.addEventListener("mousemove", onMouseMove);
       window.addEventListener("mouseup", onMouseUp);
+      window.addEventListener("blur", cleanup);
     },
     [onStartResizing, dragThreshold, doubleClickDelay, triggerVerticalMaximize]
   );
