@@ -35,9 +35,9 @@ export function ViewerImageItem({
   onPrev,
   onDoubleClick,
 }: ViewerImageItemProps) {
-  const { src, isLoading, error } = useImageSource(image.path);
   const [loadFailed, setLoadFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const { src, isLoading, error } = useImageSource(image.path, retryCount);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
