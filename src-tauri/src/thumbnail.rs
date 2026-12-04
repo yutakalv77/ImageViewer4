@@ -149,7 +149,10 @@ pub fn save_raw_thumbnail(bytes: &[u8], target_cache_path: &Path) -> Result<Path
     );
     let tmp_path = parent.join(tmp_name);
 
-    fs::write(&tmp_path, bytes).map_err(|e| format!("Failed to write raw thumbnail: {}", e))?;
+    if let Err(e) = fs::write(&tmp_path, bytes) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write raw thumbnail: {}", e));
+    }
 
     if let Err(e) = fs::rename(&tmp_path, target_cache_path) {
         let _ = fs::remove_file(&tmp_path);
@@ -693,13 +696,21 @@ pub fn generate_thumbnail(source_path: &Path, target_cache_path: &Path, max_size
     let mut img = image::open(source_path)
         .map_err(|e| format!("Failed to open image {:?}: {}", source_path, e))?;
 
-    if let Ok(mut f) = fs::File::open(source_path) {
-        use std::io::Read;
-        let mut header = vec![0u8; 65536];
-        if let Ok(n) = f.read(&mut header) {
-            if let Some(orientation) = extract_jpeg_orientation(&header[..n]) {
-                if orientation > 1 {
-                    img = apply_exif_orientation(img, orientation);
+    let is_jpeg = source_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+        .unwrap_or(false);
+
+    if is_jpeg {
+        if let Ok(f) = fs::File::open(source_path) {
+            use std::io::Read;
+            let mut header = Vec::new();
+            if f.take(256 * 1024).read_to_end(&mut header).is_ok() {
+                if let Some(orientation) = extract_jpeg_orientation(&header) {
+                    if orientation > 1 {
+                        img = apply_exif_orientation(img, orientation);
+                    }
                 }
             }
         }
