@@ -31,11 +31,8 @@ describe('useImageSource', () => {
   });
 
   it('ZIP仮想パスの場合は get_zip_image_data を呼び出して Blob URL を生成すること', async () => {
-    const mockData = {
-      data: [1, 2, 3, 4],
-      mime: 'image/jpeg',
-    };
-    vi.mocked(invoke).mockResolvedValueOnce(mockData);
+    const mockBuffer = new Uint8Array([1, 2, 3, 4]).buffer;
+    vi.mocked(invoke).mockResolvedValueOnce(mockBuffer);
 
     const { result } = renderHook(() => useImageSource('C:\\comics\\vol1.zip::001.jpg'));
 
@@ -54,11 +51,8 @@ describe('useImageSource', () => {
   });
 
   it('アンマウント時に Blob URL が revokeObjectURL されること', async () => {
-    const mockData = {
-      data: [1, 2, 3, 4],
-      mime: 'image/png',
-    };
-    vi.mocked(invoke).mockResolvedValueOnce(mockData);
+    const mockBuffer = new Uint8Array([1, 2, 3, 4]).buffer;
+    vi.mocked(invoke).mockResolvedValueOnce(mockBuffer);
 
     const { result, unmount } = renderHook(() => useImageSource('C:\\comics\\vol1.zip::001.png'));
 
