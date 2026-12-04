@@ -755,9 +755,7 @@ async fn search_everything(
 
 fn rename_item(old_path: &Path, new_path: &Path) -> Result<(), String> {
     if new_path.exists()
-        && !old_path
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&new_path.to_string_lossy())
+        && old_path.to_string_lossy().to_lowercase() != new_path.to_string_lossy().to_lowercase()
     {
         return Err(format!("Destination already exists: {}", new_path.display()));
     }
@@ -845,6 +843,9 @@ fn cancel_background_thumbnails(
 async fn get_zip_image_data(path: String) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
+            if inner_path.is_empty() {
+                return Err("Archive path does not specify an image entry".to_string());
+            }
             let (bytes, _mime) = zip_handler::read_zip_entry_bytes(&zip_path, &inner_path)?;
             Ok(tauri::ipc::Response::new(bytes))
         } else {

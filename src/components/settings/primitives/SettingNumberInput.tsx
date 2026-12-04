@@ -1,4 +1,4 @@
-import { useId, type ChangeEvent } from "react";
+import { useId, useState, useEffect, useRef, type ChangeEvent } from "react";
 import { SettingRow } from "./SettingRow";
 import "./SettingPrimitives.css";
 
@@ -33,13 +33,46 @@ export function SettingNumberInput({
   const autoId = useId();
   const inputId = id || `setting-number-${autoId}`;
   const descId = description ? `${inputId}-desc` : undefined;
+  const [inputValue, setInputValue] = useState(() => String(value));
+  const isFocusedRef = useRef(false);
 
-  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const raw = parseFloat(e.target.value);
-    let next = Number.isNaN(raw) ? (min ?? 0) : raw;
+  useEffect(() => {
+    if (!isFocusedRef.current) {
+      setInputValue(String(value));
+    }
+  }, [value]);
+
+  const clampValue = (num: number): number => {
+    let next = num;
     if (min !== undefined) next = Math.max(min, next);
     if (max !== undefined) next = Math.min(max, next);
-    onChange(next);
+    return next;
+  };
+
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const rawStr = e.target.value;
+    setInputValue(rawStr);
+    const raw = parseFloat(rawStr);
+    if (Number.isNaN(raw)) {
+      onChange(0);
+      return;
+    }
+    onChange(clampValue(raw));
+  };
+
+  const handleFocus = () => {
+    isFocusedRef.current = true;
+  };
+
+  const handleBlur = () => {
+    isFocusedRef.current = false;
+    const raw = parseFloat(inputValue);
+    const fallback = min !== undefined ? min : 0;
+    const clamped = clampValue(Number.isNaN(raw) ? fallback : raw);
+    setInputValue(String(clamped));
+    if (clamped !== value) {
+      onChange(clamped);
+    }
   };
 
   return (
@@ -58,9 +91,11 @@ export function SettingNumberInput({
           min={min}
           max={max}
           step={step}
-          value={value}
+          value={inputValue}
           disabled={disabled}
           onChange={handleChange}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
           aria-describedby={descId}
         />
         {unit && <span className="setting-number-unit">{unit}</span>}

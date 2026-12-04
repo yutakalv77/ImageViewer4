@@ -84,9 +84,11 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
 
   const handleMouseMove = useCallback((e: MouseEvent) => {
     if (isDragging.current) {
+      const maxX = Math.max(0, window.innerWidth - 100);
+      const maxY = Math.max(0, window.innerHeight - 60);
       setPos({
-        x: e.clientX - dragStart.current.x,
-        y: e.clientY - dragStart.current.y
+        x: Math.min(maxX, Math.max(0, e.clientX - dragStart.current.x)),
+        y: Math.min(maxY, Math.max(0, e.clientY - dragStart.current.y)),
       });
     }
   }, []);
