@@ -54,7 +54,9 @@ export function SettingNumberInput({
     setInputValue(rawStr);
     const raw = parseFloat(rawStr);
     if (Number.isNaN(raw)) {
-      onChange(0);
+      if ((min === undefined || 0 >= min) && (max === undefined || 0 <= max)) {
+        onChange(0);
+      }
       return;
     }
     onChange(clampValue(raw));

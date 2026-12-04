@@ -116,6 +116,7 @@ export const EntryCard = React.memo(function EntryCard({
       ref={cardRef}
       className={`entry-card ${entry.is_dir ? 'is-dir' : ''} ${isArchive ? 'is-archive' : ''} ${isSelected ? 'selected' : ''}`}
       onClick={() => {
+        if (isEditing) return;
         if (onSelect) {
           onSelect(entry, index);
         } else {

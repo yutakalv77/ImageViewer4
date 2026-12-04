@@ -213,4 +213,25 @@ describe("SettingNumberInput", () => {
     fireEvent.change(spin, { target: { value: "" } });
     expect(handleChange).toHaveBeenCalledWith(0);
   });
+
+  it("min > 0 の場合に空入力しても即座に0にならず、blur時にminへクランプされること", () => {
+    const handleChange = vi.fn();
+    render(
+      <SettingNumberInput
+        label="検索上限"
+        value={50}
+        min={1}
+        max={500}
+        onChange={handleChange}
+      />
+    );
+
+    const spin = screen.getByRole("spinbutton", { name: "検索上限" });
+    fireEvent.focus(spin);
+    fireEvent.change(spin, { target: { value: "" } });
+    expect(handleChange).not.toHaveBeenCalled();
+
+    fireEvent.blur(spin);
+    expect(handleChange).toHaveBeenCalledWith(1);
+  });
 });
