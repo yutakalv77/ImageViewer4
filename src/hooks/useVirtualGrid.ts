@@ -49,6 +49,10 @@ export function useVirtualGrid({
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
 
+  useEffect(() => {
+    setMeasuredHeight(null);
+  }, [itemWidth, estimatedItemHeight]);
+
   const rafIdRef = useRef<number | null>(null);
   const scrollTopRef = useRef(0);
 

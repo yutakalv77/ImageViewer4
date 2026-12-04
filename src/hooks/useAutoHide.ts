@@ -41,16 +41,18 @@ export function useAutoHide(options: UseAutoHideOptions) {
   }, [clearHideTimer, hideDelayMs]);
 
   const prevLockedRef = useRef(isLocked);
+  const prevPinnedRef = useRef(isPinned);
 
   // 固定表示またはロック状態（メニュー展開中等）になった場合は隠蔽タイマーを解除
-  // ロック解除時に非固定状態なら自動非表示をスケジュール
+  // ロック解除または固定解除時に非固定・非ロック状態なら自動非表示をスケジュール
   useEffect(() => {
     if (isPinned || isLocked) {
       clearHideTimer();
-    } else if (prevLockedRef.current && !isLocked && isRevealed) {
+    } else if (((prevLockedRef.current && !isLocked) || (prevPinnedRef.current && !isPinned)) && isRevealed) {
       scheduleHide();
     }
     prevLockedRef.current = isLocked;
+    prevPinnedRef.current = isPinned;
   }, [isPinned, isLocked, isRevealed, clearHideTimer, scheduleHide]);
 
   // ウィンドウ上端マウス移動監視（未固定時のみ）

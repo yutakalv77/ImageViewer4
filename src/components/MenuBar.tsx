@@ -411,6 +411,7 @@ export function MenuBar({
           <button 
             className="menu-button"
             onClick={() => { setIsSettingsOpen(true); closeMenu(); }}
+            onMouseEnter={() => { if (activeMenu) closeMenu(); }}
           >
             {t('menu.settings')}
           </button>
@@ -421,6 +422,7 @@ export function MenuBar({
           <button 
             className="menu-button"
             onClick={closeMenu}
+            onMouseEnter={() => { if (activeMenu) closeMenu(); }}
           >
             {t('menu.help')}
           </button>
