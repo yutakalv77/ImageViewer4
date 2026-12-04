@@ -4,6 +4,8 @@ import "./ContextMenu.css";
 
 export type { ContextMenuItem };
 
+let clearPendingClickSuppression: (() => void) | null = null;
+
 interface ContextMenuProps {
   x: number;
   y: number;
@@ -28,6 +30,27 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        if (e.button === 0) {
+          clearPendingClickSuppression?.();
+          const suppressNextClick = (clickEvent: MouseEvent) => {
+            clickEvent.preventDefault();
+            clickEvent.stopPropagation();
+            clickEvent.stopImmediatePropagation?.();
+            cleanup();
+          };
+          const timerId = setTimeout(() => {
+            cleanup();
+          }, 400);
+          const cleanup = () => {
+            clearTimeout(timerId);
+            window.removeEventListener("click", suppressNextClick, true);
+            if (clearPendingClickSuppression === cleanup) {
+              clearPendingClickSuppression = null;
+            }
+          };
+          clearPendingClickSuppression = cleanup;
+          window.addEventListener("click", suppressNextClick, { capture: true, once: true });
+        }
         onCloseRef.current();
       }
     };
