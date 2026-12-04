@@ -35,8 +35,11 @@ export function SettingNumberInput({
   const descId = description ? `${inputId}-desc` : undefined;
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value);
-    onChange(Number.isNaN(val) ? 0 : val);
+    const raw = parseFloat(e.target.value);
+    let next = Number.isNaN(raw) ? (min ?? 0) : raw;
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    onChange(next);
   };
 
   return (

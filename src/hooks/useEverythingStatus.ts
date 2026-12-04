@@ -20,6 +20,7 @@ export function useEverythingStatus(options: UseEverythingStatusOptions = {}): U
   const { pollingIntervalMs = 5000, initialCheck = true } = options;
   const [isRunning, setIsRunning] = useState<boolean | null>(null);
   const isMountedRef = useRef(true);
+  const reqIdRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -29,15 +30,16 @@ export function useEverythingStatus(options: UseEverythingStatusOptions = {}): U
   }, []);
 
   const checkStatus = useCallback(async (): Promise<boolean> => {
+    const reqId = ++reqIdRef.current;
     try {
       const status: boolean = await invoke("check_everything_running");
-      if (isMountedRef.current) {
+      if (isMountedRef.current && reqIdRef.current === reqId) {
         setIsRunning(status);
       }
       return status;
     } catch (e) {
       console.error("Failed to check Everything status:", e);
-      if (isMountedRef.current) {
+      if (isMountedRef.current && reqIdRef.current === reqId) {
         setIsRunning(false);
       }
       return false;

@@ -179,7 +179,7 @@ pub fn save_image_as_thumbnail(img: &image::RgbImage, target_cache_path: &Path) 
     );
     let tmp_path = parent.join(tmp_name);
 
-    {
+    let write_result: Result<(), String> = (|| {
         let file = fs::File::create(&tmp_path).map_err(|e| format!("Failed to create tmp file: {}", e))?;
         let mut writer = BufWriter::with_capacity(64 * 1024, file);
         let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 80);
@@ -187,6 +187,12 @@ pub fn save_image_as_thumbnail(img: &image::RgbImage, target_cache_path: &Path) 
             .encode(img.as_raw(), img.width(), img.height(), image::ColorType::Rgb8)
             .map_err(|e| format!("Failed to encode thumbnail: {}", e))?;
         writer.flush().map_err(|e| format!("Failed to flush thumbnail file: {}", e))?;
+        Ok(())
+    })();
+
+    if let Err(e) = write_result {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
     }
 
     if let Err(e) = fs::rename(&tmp_path, target_cache_path) {
@@ -1418,13 +1424,15 @@ pub async fn run_background_thumbnails(
                 }
 
                 if let Ok(Ok(thumb_path)) = result {
-                    let _ = app_inner.emit(
-                        "thumbnail-ready",
-                        ThumbnailReadyPayload {
-                            path: path_clone,
-                            thumbnail_path: thumb_path,
-                        },
-                    );
+                    if !thumb_path.is_empty() {
+                        let _ = app_inner.emit(
+                            "thumbnail-ready",
+                            ThumbnailReadyPayload {
+                                path: path_clone,
+                                thumbnail_path: thumb_path,
+                            },
+                        );
+                    }
                 }
             });
         }

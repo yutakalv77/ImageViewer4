@@ -22,17 +22,20 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
     };
   });
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
+        onCloseRef.current();
       }
     };
-    const handleScroll = () => onClose();
-    const handleWheel = () => onClose();
-    const handleBlur = () => onClose();
+    const handleScroll = () => onCloseRef.current();
+    const handleWheel = () => onCloseRef.current();
+    const handleBlur = () => onCloseRef.current();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
 
     window.addEventListener("mousedown", handleClickOutside, true);
@@ -48,7 +51,7 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, []);
 
   useLayoutEffect(() => {
     const el = menuRef.current;
