@@ -116,4 +116,23 @@ describe("RenameModal component", () => {
     const okButton = screen.getByRole("button", { name: "OK" });
     expect(okButton).toBeDisabled();
   });
+
+  it("入力欄以外のボタン等にフォーカスがある状態でもEscapeキーで onClose が呼ばれること", () => {
+    const onClose = vi.fn();
+
+    render(
+      <RenameModal
+        isOpen={true}
+        currentName="test.jpg"
+        onRename={vi.fn()}
+        onClose={onClose}
+      />
+    );
+
+    const cancelButton = screen.getByRole("button", { name: "キャンセル" });
+    cancelButton.focus();
+    fireEvent.keyDown(cancelButton, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

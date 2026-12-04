@@ -31,7 +31,7 @@ export function RenameModal({
     if (isOpen) {
       setValue(currentName);
       setIsSubmitting(false);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (!inputRef.current) return;
         inputRef.current.focus();
         // 拡張子を除いたベース名のみを選択
@@ -42,8 +42,21 @@ export function RenameModal({
           inputRef.current.select();
         }
       }, 50);
+
+      const handleWindowKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
+      };
+      window.addEventListener("keydown", handleWindowKeyDown);
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener("keydown", handleWindowKeyDown);
+      };
     }
-  }, [isOpen, currentName, isDir]);
+  }, [isOpen, currentName, isDir, onClose]);
 
   const trimmed = value.trim();
   const isValid = isValidFileName(trimmed);

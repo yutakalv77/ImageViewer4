@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { getNextIndex, ViewerOptions } from "../utils/viewerUtils";
 
 export function useSlideshow(
@@ -9,6 +9,8 @@ export function useSlideshow(
 ) {
   const [isActive, setIsActive] = useState(false);
   const { viewMode, firstPageIsCover, totalImages, readingDirection } = options;
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
 
   // Auto-stop slideshow if totalImages becomes 0
   useEffect(() => {
@@ -23,7 +25,7 @@ export function useSlideshow(
 
     if (isActive && totalImages > 0) {
       timer = window.setInterval(() => {
-        onNavigate((currentIndex: number) => {
+        onNavigateRef.current((currentIndex: number) => {
           const safeIndex = Math.max(0, Math.min(currentIndex, totalImages - 1));
           const next = getNextIndex(safeIndex, { viewMode, firstPageIsCover, totalImages, readingDirection });
           
@@ -44,7 +46,7 @@ export function useSlideshow(
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [isActive, viewMode, firstPageIsCover, totalImages, readingDirection, intervalSeconds, loop, onNavigate]);
+  }, [isActive, viewMode, firstPageIsCover, totalImages, readingDirection, intervalSeconds, loop]);
 
   const start = useCallback(() => setIsActive(true), []);
   const stop = useCallback(() => setIsActive(false), []);
