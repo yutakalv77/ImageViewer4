@@ -25,7 +25,7 @@ export function useThumbnail(
     return memPath ? convertFileSrc(memPath) : null;
   });
   const [isLoading, setIsLoading] = useState<boolean>(() => {
-    return !entry.thumbnail_path && !getCachedThumbnailPath(entry.path);
+    return !entry.thumbnail_path && getCachedThumbnailPath(entry.path) === undefined;
   });
   const [hasError, setHasError] = useState(false);
   const isMountedRef = useRef(true);
@@ -37,8 +37,8 @@ export function useThumbnail(
       setHasError(false);
     } else {
       const memPath = getCachedThumbnailPath(entry.path);
-      if (memPath) {
-        setThumbSrc(convertFileSrc(memPath));
+      if (memPath !== undefined) {
+        setThumbSrc(memPath ? convertFileSrc(memPath) : null);
         setIsLoading(false);
         setHasError(false);
       } else {
@@ -62,7 +62,7 @@ export function useThumbnail(
 
     const unsubscribe = subscribeThumbnailPath(entry.path, (_path, thumbnailPath) => {
       if (isMountedRef.current) {
-        setThumbSrc(convertFileSrc(thumbnailPath));
+        setThumbSrc(thumbnailPath ? convertFileSrc(thumbnailPath) : null);
         setIsLoading(false);
         setHasError(false);
       }
@@ -74,7 +74,8 @@ export function useThumbnail(
   }, [entry.path, thumbSrc]);
 
   useEffect(() => {
-    if (thumbSrc || hasError) return;
+    const memPath = getCachedThumbnailPath(entry.path);
+    if (thumbSrc || hasError || (!entry.thumbnail_path && memPath !== undefined)) return;
 
     const el = elementRef.current;
     if (!el) return;
@@ -86,8 +87,8 @@ export function useThumbnail(
         setIsLoading(true);
         const cachedPath = await invoke<string>("get_thumbnail", { path: entry.path });
         if (!isCancelled && isMountedRef.current) {
+          setCachedThumbnailPath(entry.path, cachedPath || "");
           if (cachedPath) {
-            setCachedThumbnailPath(entry.path, cachedPath);
             setThumbSrc(convertFileSrc(cachedPath));
           }
           setIsLoading(false);
