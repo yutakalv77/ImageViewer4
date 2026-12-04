@@ -8,7 +8,7 @@ import { SearchScope } from "../types";
 import { toggleSearchScope as toggleScopeUtil } from "../utils/searchUtils";
 
 export interface UseFileSearchOptions {
-  loadDirectory: (path: string, skipHistory?: boolean, maxResults?: number, cliPath?: string) => Promise<void>;
+  loadDirectory: (path: string, skipHistory?: boolean, maxResults?: number, cliPath?: string) => Promise<boolean | void>;
   onSetLastPhysicalPath?: (path: string) => void;
 }
 

@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { EntryItem, DirectoryResult, NavigationType } from "../types";
 import { 
@@ -24,7 +24,10 @@ export function useFileSystem() {
     prepareScrollForNavigation 
   } = useScrollManager();
   const lastPhysicalPathRef = useRef("");
+  const currentPathRef = useRef("");
+  currentPathRef.current = currentPath;
   const lastLoadIdRef = useRef(0);
+  const lastEverythingParamsRef = useRef({ maxResults: 50, cliPath: "" });
 
   /**
    * Internal helper to update state only if the load ID matches the latest one.
@@ -44,30 +47,31 @@ export function useFileSystem() {
     return true;
   }, []);
 
-  const loadDirectory = useCallback(async (path: string, skipHistory = false, maxResults = 50, cliPath = "", navType: NavigationType = "open") => {
-    if (!path) return;
+  const loadDirectory = useCallback(async (path: string, skipHistory = false, maxResults = 50, cliPath = "", navType: NavigationType = "open"): Promise<boolean> => {
+    if (!path) return false;
 
     const loadId = ++lastLoadIdRef.current;
-    const prevPath = currentPath;
+    const prevPath = currentPathRef.current;
 
     const commitNavigation = (resolvedPath: string, entriesResult: EntryItem[]) => {
       if (!updateStateIfLatest(loadId, { entries: entriesResult, path: resolvedPath, error: null })) {
-        return;
+        return false;
       }
       if (!skipHistory && prevPath && prevPath !== resolvedPath) {
         history.pushToHistory(prevPath);
       }
       prepareScrollForNavigation(resolvedPath, prevPath, navType);
+      return true;
     };
 
     setLoading(true);
     try {
       // 1. Everything Search
       if (isEverythingSearchPath(path)) {
+        lastEverythingParamsRef.current = { maxResults, cliPath };
         const query = getSearchQuery(path);
         const results: EntryItem[] = await invoke("search_everything", { query, maxResults, cliPath });
-        commitNavigation(path, results);
-        return;
+        return commitNavigation(path, results);
       }
 
       // 2. Local Search
@@ -75,27 +79,25 @@ export function useFileSystem() {
         const query = getSearchQuery(path);
         const root = lastPhysicalPathRef.current;
         if (!root) {
-          commitNavigation(path, []);
-          return;
+          return commitNavigation(path, []);
         }
         const results: EntryItem[] = await invoke("search_folders", { rootPath: root, query });
-        commitNavigation(path, results);
-        return;
+        return commitNavigation(path, results);
       }
 
       // 3. Virtual Paths (handled by context for data, but path state is here)
       if (isVirtualPath(path)) {
-        commitNavigation(path, []);
-        return;
+        return commitNavigation(path, []);
       }
 
       // 4. Physical path
       const result: DirectoryResult = await invoke("get_directory_entries", { path });
-      commitNavigation(result.path, result.entries);
+      return commitNavigation(result.path, result.entries);
     } catch (e: any) {
       updateStateIfLatest(loadId, { error: e instanceof Error ? e.message : String(e) });
+      return false;
     }
-  }, [currentPath, history, prepareScrollForNavigation, updateStateIfLatest]);
+  }, [history, prepareScrollForNavigation, updateStateIfLatest]);
 
   const fileSearch = useFileSearch({
     loadDirectory,
@@ -104,28 +106,38 @@ export function useFileSystem() {
     },
   });
 
-  const goBack = useCallback(() => {
-    const previous = history.popBack(currentPath);
+  const goBack = useCallback(async () => {
+    const activePath = currentPathRef.current;
+    const previous = history.popBack(activePath);
     if (previous) {
-      loadDirectory(previous, true, 50, "", "back");
+      const { maxResults, cliPath } = lastEverythingParamsRef.current;
+      const ok = await loadDirectory(previous, true, maxResults, cliPath, "back");
+      if (!ok) {
+        history.popForward(previous);
+      }
     }
-  }, [currentPath, history, loadDirectory]);
+  }, [history, loadDirectory]);
 
-  const goForward = useCallback(() => {
-    const next = history.popForward(currentPath);
+  const goForward = useCallback(async () => {
+    const activePath = currentPathRef.current;
+    const next = history.popForward(activePath);
     if (next) {
-      loadDirectory(next, true, 50, "", "forward");
+      const { maxResults, cliPath } = lastEverythingParamsRef.current;
+      const ok = await loadDirectory(next, true, maxResults, cliPath, "forward");
+      if (!ok) {
+        history.popBack(next);
+      }
     }
-  }, [currentPath, history, loadDirectory]);
+  }, [history, loadDirectory]);
 
   const goUp = useCallback(() => {
-    const parent = getParentPath(currentPath);
+    const parent = getParentPath(currentPathRef.current);
     if (parent) {
       loadDirectory(parent, false, 50, "", "up");
     }
-  }, [currentPath, loadDirectory]);
+  }, [loadDirectory]);
 
-  return {
+  return useMemo(() => ({
     currentPath,
     entries,
     setEntries,
@@ -147,5 +159,25 @@ export function useFileSystem() {
     setSearchScope: fileSearch.setSearchScope,
     toggleSearchScope: fileSearch.toggleSearchScope,
     executeSearch: fileSearch.executeSearch,
-  };
+  }), [
+    currentPath,
+    entries,
+    loading,
+    error,
+    history.canGoBack,
+    history.canGoForward,
+    loadDirectory,
+    fileSearch.searchFolders,
+    fileSearch.everythingSearch,
+    goUp,
+    goBack,
+    goForward,
+    scrollTarget,
+    saveScrollPosition,
+    getSavedScrollPosition,
+    fileSearch.searchScope,
+    fileSearch.setSearchScope,
+    fileSearch.toggleSearchScope,
+    fileSearch.executeSearch,
+  ]);
 }

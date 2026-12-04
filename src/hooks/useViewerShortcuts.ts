@@ -47,6 +47,7 @@ export interface UseViewerShortcutsOptions {
  */
 export function processViewerKeyDown(
   e: Pick<KeyboardEvent, "key" | "code" | "altKey" | "ctrlKey" | "shiftKey" | "preventDefault" | "stopPropagation"> & {
+    metaKey?: boolean;
     stopImmediatePropagation?: () => void;
   },
   options: {
@@ -83,7 +84,7 @@ export function processViewerKeyDown(
     actions.onDelete();
     return true;
   }
-  if (e.key.toLowerCase() === "z") {
+  if (e.key.toLowerCase() === "z" && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     magnifier.toggleMagnifier();
     return true;
@@ -175,7 +176,7 @@ export function processViewerKeyDown(
     zoomPan.zoomOut();
     return true;
   }
-  if (e.key === "r" || e.key === "R") {
+  if ((e.key === "r" || e.key === "R") && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     if (e.shiftKey) {
       transform.rotateCounterClockwise();
@@ -184,17 +185,17 @@ export function processViewerKeyDown(
     }
     return true;
   }
-  if (e.key === "l" || e.key === "L") {
+  if ((e.key === "l" || e.key === "L") && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     transform.rotateCounterClockwise();
     return true;
   }
-  if (e.key === "h" || e.key === "H") {
+  if ((e.key === "h" || e.key === "H") && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     transform.toggleFlipH();
     return true;
   }
-  if (e.key === "v" || e.key === "V") {
+  if ((e.key === "v" || e.key === "V") && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     transform.toggleFlipV();
     return true;
@@ -232,6 +233,7 @@ export function useViewerShortcuts({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isTargetEditable(e.target)) return;
+      if (document.querySelector(".settings-overlay, .modal-overlay, .context-menu")) return;
 
       processViewerKeyDown(e, latestOptionsRef.current);
     };

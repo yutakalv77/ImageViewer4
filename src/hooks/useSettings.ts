@@ -142,7 +142,11 @@ export function useSettings() {
         const content = await readTextFile(configPath);
         const config = JSON.parse(content);
         
-        if (config.dataStoragePath) setDataStoragePath(config.dataStoragePath);
+        if (config.dataStoragePath) {
+          setDataStoragePath(config.dataStoragePath);
+        } else {
+          setDataStoragePath(appDir);
+        }
         if (config.historyRetentionDays !== undefined) setHistoryRetentionDays(config.historyRetentionDays);
         if (config.startupFolderType) setStartupFolderType(config.startupFolderType);
         if (config.slideInterval) setSlideInterval(config.slideInterval);

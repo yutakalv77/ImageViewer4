@@ -29,17 +29,23 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
       }
     };
     const handleScroll = () => onClose();
+    const handleWheel = () => onClose();
+    const handleBlur = () => onClose();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
 
     window.addEventListener("mousedown", handleClickOutside, true);
     window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("wheel", handleWheel, true);
+    window.addEventListener("blur", handleBlur);
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener("mousedown", handleClickOutside, true);
       window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("wheel", handleWheel, true);
+      window.removeEventListener("blur", handleBlur);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [onClose]);
@@ -69,6 +75,7 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
       className="context-menu"
       style={{ top: adjustedPos.y, left: adjustedPos.x }}
       onContextMenu={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
       {items.map((item, idx) => (

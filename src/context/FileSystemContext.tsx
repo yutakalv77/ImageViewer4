@@ -32,8 +32,16 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const { dataStoragePath, historyRetentionDays, sortBy, sortOrder } = useSettingsContext();
   const fs = useFileSystem();
   const { history, recordHistory, isLoaded: isHistoryLoaded } = useHistory(dataStoragePath, historyRetentionDays);
-  const { favorites, isFavorite, toggleFavorite, updateAllFavorites } = useFavorites(dataStoragePath);
+  const { favorites, isFavorite, toggleFavorite, updateAllFavorites, updateFavoritePath } = useFavorites(dataStoragePath);
   const { renameEntry, trashEntry } = useFileOperations(fs.loadDirectory);
+
+  const handleRenameEntry = useCallback(async (oldPath: string, newName: string, currentPath: string) => {
+    const newPath = await renameEntry(oldPath, newName, currentPath);
+    if (newPath) {
+      updateFavoritePath(oldPath, newPath);
+    }
+    return newPath;
+  }, [renameEntry, updateFavoritePath]);
 
   const handleTrashEntry = useCallback(async (path: string, currentPath: string, options?: { confirmDelete?: boolean }) => {
     const success = await trashEntry(path, currentPath, options);
@@ -88,7 +96,7 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     updateAllFavorites,
     displayEntries,
     images,
-    renameEntry,
+    renameEntry: handleRenameEntry,
     trashEntry: handleTrashEntry,
     openFolderDialog
   }), [
@@ -102,7 +110,7 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     updateAllFavorites,
     displayEntries,
     images,
-    renameEntry,
+    handleRenameEntry,
     handleTrashEntry,
     openFolderDialog
   ]);

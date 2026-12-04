@@ -117,6 +117,10 @@ export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
         }
       } else {
         if (e.key === "Escape") {
+          // メニューバーのドロップダウンやコンテキストメニューが開いている場合は onGoUp を抑止
+          if (document.querySelector(".menu-dropdown, .context-menu")) {
+            return;
+          }
           try {
             const win = getCurrentWindow();
             if (win.isFullscreen && win.setFullscreen) {

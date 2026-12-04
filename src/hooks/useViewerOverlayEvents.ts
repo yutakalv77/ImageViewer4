@@ -98,9 +98,8 @@ export function useViewerOverlayEvents({
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       magnifier.handleMouseMove(e);
-      zoomPan.handleMouseMove(e);
     },
-    [magnifier, zoomPan]
+    [magnifier]
   );
 
   const handleOverlayClick = useCallback(() => {
