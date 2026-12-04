@@ -208,7 +208,7 @@ export function useVirtualGrid({
     }
   }, []);
 
-  return {
+  return useMemo(() => ({
     startIndex,
     endIndex,
     columns,
@@ -219,5 +219,16 @@ export function useVirtualGrid({
     rowHeight,
     scrollToIndex,
     measureElement,
-  };
+  }), [
+    startIndex,
+    endIndex,
+    columns,
+    totalRows,
+    totalHeight,
+    paddingTop,
+    paddingBottom,
+    rowHeight,
+    scrollToIndex,
+    measureElement,
+  ]);
 }

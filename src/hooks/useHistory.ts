@@ -37,7 +37,7 @@ export function useHistory(storagePath: string, retentionDays: number) {
   }, [getHistoryFilePath]);
 
   const recordHistory = useCallback((path: string) => {
-    if (retentionDays === 0) return;
+    if (retentionDaysRef.current === 0) return;
 
     canAutoSaveRef.current = true;
     const now = Date.now();
@@ -46,7 +46,7 @@ export function useHistory(storagePath: string, retentionDays: number) {
       const updated = [{ path, lastVisited: now }, ...filtered];
       return updated.slice(0, 100);
     });
-  }, [retentionDays]);
+  }, []);
 
   useEffect(() => {
     if (!storagePath) {
