@@ -103,18 +103,14 @@ export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
       }
 
       if (currentState.isViewerOpen) {
-        if (document.querySelector(".rename-modal-overlay, .modal-overlay")) {
+        if (document.querySelector(".settings-overlay, .rename-modal-overlay, .modal-overlay")) {
           return;
         }
         if (e.key.toLowerCase() === "f") {
           const win = getCurrentWindow();
           const isFull = await win.isFullscreen();
           await win.setFullscreen(!isFull);
-        } else if (e.key === "Escape" || e.key === "Backspace") {
-          // 拡大鏡（ルーペ）表示中のEscapeは拡大鏡の終了を優先しビューワーを閉じない
-          if (e.key === "Escape" && document.querySelector(".magnifier-lens")) {
-            return;
-          }
+        } else if (e.key === "Backspace") {
           currentHandlers.closeViewer();
         } else if (e.key.toLowerCase() === "m") {
           currentHandlers.onUpdateViewMode(currentState.viewMode === "single" ? "spread" : "single");

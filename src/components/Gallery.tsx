@@ -303,6 +303,23 @@ export const Gallery = React.memo(function Gallery({
   ] : [];
 
 
+  const handleCardSelect = useCallback((entry: EntryItem, index: number) => {
+    setSelectedIndex(index);
+    onEntryClick(entry);
+  }, [setSelectedIndex, onEntryClick]);
+
+  const handleCardContextMenu = useCallback((e: React.MouseEvent, entry: EntryItem, index: number) => {
+    handleContextMenu(e, entry, index);
+  }, [handleContextMenu]);
+
+  const handleCardRenameComplete = useCallback((index: number, newName: string) => {
+    handleRename(index, newName);
+  }, [handleRename]);
+
+  const handleCardRenameCancel = useCallback(() => {
+    setEditingIndex(-1);
+  }, []);
+
   return (
     <div 
       className="main-content" 
@@ -328,18 +345,16 @@ export const Gallery = React.memo(function Gallery({
       >
         {visibleEntries.map(({ entry, originalIndex }) => (
           <EntryCard 
-            key={`${entry.path}-${originalIndex}`} 
+            key={entry.path} 
             entry={entry} 
+            index={originalIndex}
             isSelected={originalIndex === selectedIndex}
             isEditing={originalIndex === editingIndex}
             isFavorite={isFavorite(entry.path)}
-            onClick={() => {
-              setSelectedIndex(originalIndex);
-              onEntryClick(entry);
-            }} 
-            onContextMenu={(e) => handleContextMenu(e, entry, originalIndex)}
-            onRenameComplete={(newName) => handleRename(originalIndex, newName)}
-            onRenameCancel={() => setEditingIndex(-1)}
+            onSelect={handleCardSelect}
+            onCardContextMenu={handleCardContextMenu}
+            onCardRenameComplete={handleCardRenameComplete}
+            onRenameCancel={handleCardRenameCancel}
           />
         ))}
         {!loading && displayEntries.length === 0 && currentPath && (

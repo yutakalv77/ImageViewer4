@@ -8,6 +8,7 @@ export function useHistory(storagePath: string, retentionDays: number) {
   const [isLoaded, setIsLoaded] = useState(false);
   const loadedStoragePathRef = useRef<string | null>(null);
   const skipNextSaveRef = useRef(false);
+  const canAutoSaveRef = useRef(false);
 
   const getHistoryFilePath = useCallback(async (targetStoragePath: string) => {
     if (!targetStoragePath) return null;
@@ -30,7 +31,8 @@ export function useHistory(storagePath: string, retentionDays: number) {
 
   const recordHistory = useCallback((path: string) => {
     if (retentionDays === 0) return;
-    
+
+    canAutoSaveRef.current = true;
     const now = Date.now();
     setHistory(prev => {
       const filtered = prev.filter(e => e.path !== path);
@@ -67,13 +69,19 @@ export function useHistory(storagePath: string, retentionDays: number) {
           });
 
           skipNextSaveRef.current = true;
+          canAutoSaveRef.current = true;
           setHistory(pruned);
         } else if (!cancelled) {
           skipNextSaveRef.current = true;
+          canAutoSaveRef.current = true;
           setHistory([]);
         }
       } catch (e) {
         console.error("Failed to load history:", e);
+        if (!cancelled) {
+          skipNextSaveRef.current = true;
+          canAutoSaveRef.current = false;
+        }
       } finally {
         if (!cancelled) {
           loadedStoragePathRef.current = storagePath;
@@ -89,7 +97,7 @@ export function useHistory(storagePath: string, retentionDays: number) {
   }, [storagePath, retentionDays, getHistoryFilePath]);
 
   useEffect(() => {
-    if (!isLoaded || loadedStoragePathRef.current !== storagePath) {
+    if (!isLoaded || !canAutoSaveRef.current || loadedStoragePathRef.current !== storagePath) {
       return;
     }
     if (skipNextSaveRef.current) {

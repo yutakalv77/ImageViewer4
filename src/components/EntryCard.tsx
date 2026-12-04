@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { EntryItem } from "../types";
 import { useThumbnail } from "../hooks/useThumbnail";
@@ -7,23 +7,31 @@ import "./EntryCard.css";
 
 interface EntryCardProps {
   entry: EntryItem;
+  index?: number;
   isSelected?: boolean;
   isEditing?: boolean;
   isFavorite?: boolean;
-  onClick: () => void;
-  onContextMenu: (e: React.MouseEvent) => void;
-  onRenameComplete: (newName: string) => void;
+  onClick?: () => void;
+  onSelect?: (entry: EntryItem, index: number) => void;
+  onContextMenu?: (e: React.MouseEvent) => void;
+  onCardContextMenu?: (e: React.MouseEvent, entry: EntryItem, index: number) => void;
+  onRenameComplete?: (newName: string) => void;
+  onCardRenameComplete?: (index: number, newName: string) => void;
   onRenameCancel: () => void;
 }
 
-export function EntryCard({ 
+export const EntryCard = React.memo(function EntryCard({ 
   entry, 
+  index = 0,
   isSelected, 
   isEditing, 
   isFavorite, 
   onClick, 
+  onSelect,
   onContextMenu, 
+  onCardContextMenu,
   onRenameComplete, 
+  onCardRenameComplete,
   onRenameCancel 
 }: EntryCardProps) {
   const { t } = useTranslation();
@@ -42,7 +50,7 @@ export function EntryCard({
     if (isEditing) {
       isSubmittingRef.current = false;
       setLocalName(entry.name);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (!inputRef.current) return;
         inputRef.current.focus();
         // 拡張子を除いたベース名のみを選択（フォルダ以外）
@@ -53,13 +61,18 @@ export function EntryCard({
           inputRef.current.select();
         }
       }, 50);
+      return () => clearTimeout(timer);
     }
   }, [isEditing, entry.name, entry.is_dir]);
 
   const handleComplete = () => {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
-    onRenameComplete(tempName);
+    if (onCardRenameComplete) {
+      onCardRenameComplete(index, tempName);
+    } else {
+      onRenameComplete?.(tempName);
+    }
   };
 
   const handleCancel = () => {
@@ -90,8 +103,20 @@ export function EntryCard({
     <div 
       ref={cardRef}
       className={`entry-card ${entry.is_dir ? 'is-dir' : ''} ${isArchive ? 'is-archive' : ''} ${isSelected ? 'selected' : ''}`}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
+      onClick={() => {
+        if (onSelect) {
+          onSelect(entry, index);
+        } else {
+          onClick?.();
+        }
+      }}
+      onContextMenu={(e) => {
+        if (onCardContextMenu) {
+          onCardContextMenu(e, entry, index);
+        } else {
+          onContextMenu?.(e);
+        }
+      }}
     >
       <div 
         className={`thumbnail-container ${isLoading ? 'is-loading' : ''}`} 
@@ -134,4 +159,4 @@ export function EntryCard({
       </div>
     </div>
   );
-}
+});

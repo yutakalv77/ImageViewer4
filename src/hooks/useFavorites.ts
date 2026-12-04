@@ -8,6 +8,7 @@ export function useFavorites(dataStoragePath: string) {
   const [isLoaded, setIsLoaded] = useState(false);
   const loadedStoragePathRef = useRef<string | null>(null);
   const skipNextSaveRef = useRef(false);
+  const canAutoSaveRef = useRef(false);
 
   const getFilePath = useCallback(async (targetPath: string) => {
     return await join(targetPath, "favorites.json");
@@ -49,13 +50,19 @@ export function useFavorites(dataStoragePath: string) {
           if (cancelled) return;
           const data = JSON.parse(content);
           skipNextSaveRef.current = true;
+          canAutoSaveRef.current = true;
           setFavorites(data);
         } else if (!cancelled) {
           skipNextSaveRef.current = true;
+          canAutoSaveRef.current = true;
           setFavorites([]);
         }
       } catch (e) {
         console.error("Failed to load favorites:", e);
+        if (!cancelled) {
+          skipNextSaveRef.current = true;
+          canAutoSaveRef.current = false;
+        }
       } finally {
         if (!cancelled) {
           loadedStoragePathRef.current = dataStoragePath;
@@ -71,7 +78,7 @@ export function useFavorites(dataStoragePath: string) {
   }, [dataStoragePath, getFilePath]);
 
   useEffect(() => {
-    if (!isLoaded || loadedStoragePathRef.current !== dataStoragePath) {
+    if (!isLoaded || !canAutoSaveRef.current || loadedStoragePathRef.current !== dataStoragePath) {
       return;
     }
     if (skipNextSaveRef.current) {
@@ -82,6 +89,7 @@ export function useFavorites(dataStoragePath: string) {
   }, [favorites, isLoaded, dataStoragePath, saveFavorites]);
 
   const toggleFavorite = useCallback((path: string) => {
+    canAutoSaveRef.current = true;
     setFavorites(prev => {
       const isFav = prev.some(f => f.path === path);
       if (isFav) {
@@ -99,6 +107,7 @@ export function useFavorites(dataStoragePath: string) {
   }, [favoritePathSet]);
 
   const updateAllFavorites = useCallback((newFavorites: FavoriteEntry[]) => {
+    canAutoSaveRef.current = true;
     setFavorites(newFavorites);
   }, []);
 
