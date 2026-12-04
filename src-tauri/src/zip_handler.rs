@@ -347,10 +347,11 @@ pub fn list_zip_entries(
     let file = File::open(zip_path).map_err(|e| format!("Failed to open ZIP file: {}", e))?;
     let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
 
-    let prefix = if sub_dir.is_empty() {
+    let trimmed_sub = sub_dir.trim_matches(['/', '\\']);
+    let prefix = if trimmed_sub.is_empty() {
         String::new()
     } else {
-        let mut p = sub_dir.trim_matches(['/', '\\']).replace('\\', "/");
+        let mut p = trimmed_sub.replace('\\', "/");
         p.push('/');
         p
     };
