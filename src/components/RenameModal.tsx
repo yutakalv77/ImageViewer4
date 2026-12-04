@@ -47,7 +47,7 @@ export function RenameModal({
       }, 50);
 
       const handleWindowKeyDown = (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
+        if (!e.isComposing && e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           onCloseRef.current();
