@@ -11,6 +11,7 @@ export function SlideIntervalModal() {
 
   const [value, setValue] = useState(slideInterval.toString());
   const inputRef = useRef<HTMLInputElement>(null);
+  const mouseDownOnOverlayRef = useRef(false);
 
   useEffect(() => {
     if (isIntervalDialogOpen) {
@@ -34,7 +35,23 @@ export function SlideIntervalModal() {
   };
 
   return (
-    <div className="settings-overlay" onClick={onClose}>
+    <div
+      className="settings-overlay"
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        mouseDownOnOverlayRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (mouseDownOnOverlayRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        mouseDownOnOverlayRef.current = false;
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+    >
       <div className="settings-modal interval-modal" onClick={(e) => e.stopPropagation()}>
         <div className="settings-header">
           <h2>{t('slideshow.interval_dialog_title')}</h2>

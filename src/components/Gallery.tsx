@@ -143,7 +143,7 @@ export const Gallery = React.memo(function Gallery({
     }
 
     // If this navigation has already been restored, do not re-apply on subsequent render updates
-    if (lastRestoredNavIdRef.current === navId && navId > 0) {
+    if (lastRestoredNavIdRef.current === navId) {
       isRestoringRef.current = false;
       return;
     }
