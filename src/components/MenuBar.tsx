@@ -395,7 +395,7 @@ export function MenuBar({
             <ul className="menu-dropdown history-dropdown">
               {latestHistory.length > 0 ? (
                 latestHistory.map((entry, idx) => (
-                  <li key={idx} onClick={() => { loadFolder(entry.path); closeMenu(); }}>
+                  <li key={idx} title={entry.path} onClick={() => { loadFolder(entry.path); closeMenu(); }}>
                     {entry.path}
                   </li>
                 ))

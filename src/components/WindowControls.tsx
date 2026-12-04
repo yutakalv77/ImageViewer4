@@ -9,6 +9,13 @@ export function WindowControls({
   onToggleMaximize,
   onClose
 }: WindowControlsProps) {
+  const handleKeyDown = (action: () => void) => (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      action();
+    }
+  };
+
   return (
     <div 
       className="window-controls" 
@@ -18,6 +25,8 @@ export function WindowControls({
       <div 
         className="window-control-button minimize" 
         onClick={onMinimize}
+        onKeyDown={handleKeyDown(onMinimize)}
+        tabIndex={0}
         role="button"
         aria-label="Minimize window"
       >
@@ -28,6 +37,8 @@ export function WindowControls({
       <div 
         className="window-control-button maximize" 
         onClick={onToggleMaximize}
+        onKeyDown={handleKeyDown(onToggleMaximize)}
+        tabIndex={0}
         role="button"
         aria-label="Maximize window"
       >
@@ -38,6 +49,8 @@ export function WindowControls({
       <div 
         className="window-control-button close" 
         onClick={onClose}
+        onKeyDown={handleKeyDown(onClose)}
+        tabIndex={0}
         role="button"
         aria-label="Close window"
       >
