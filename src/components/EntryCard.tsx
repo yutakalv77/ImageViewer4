@@ -39,12 +39,23 @@ export const EntryCard = React.memo(function EntryCard({
   const [tempName, setLocalName] = useState(entry.name);
   const inputRef = useRef<HTMLInputElement>(null);
   const isSubmittingRef = useRef(false);
+  const onRenameCancelRef = useRef(onRenameCancel);
+  onRenameCancelRef.current = onRenameCancel;
 
   const { thumbSrc, isLoading, hasError, onError } = useThumbnail(entry, cardRef);
 
   useEffect(() => {
     setLocalName(entry.name);
   }, [entry.name]);
+
+  useEffect(() => {
+    if (!isEditing) return;
+    return () => {
+      if (!isSubmittingRef.current) {
+        onRenameCancelRef.current();
+      }
+    };
+  }, [isEditing]);
 
   useEffect(() => {
     if (isEditing) {

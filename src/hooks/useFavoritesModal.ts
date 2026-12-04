@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { FavoriteEntry, FavoriteSortKey, SortOrder } from "../types";
 import { useFileSystemContext } from "../context/FileSystemContext";
 import { useUIContext } from "../context/UIContext";
@@ -23,13 +23,16 @@ export function useFavoritesModal() {
   const [sortKey, setSortKey] = useState<FavoriteSortKey | null>(null);
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
 
+  const favoritesRef = useRef(favorites);
+  favoritesRef.current = favorites;
+
   useEffect(() => {
     if (isFavoritesOpen) {
-      setTempFavorites([...favorites]);
+      setTempFavorites([...favoritesRef.current]);
       setSortKey(null);
       setSortOrder("asc");
     }
-  }, [isFavoritesOpen, favorites]);
+  }, [isFavoritesOpen]);
 
   const onClose = useCallback(() => {
     setIsFavoritesOpen(false);

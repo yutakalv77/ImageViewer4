@@ -67,7 +67,8 @@ export function useHistory(storagePath: string, retentionDays: number) {
         if (await exists(filePath)) {
           const content = await readTextFile(filePath);
           if (cancelled) return;
-          const data: HistoryEntry[] = JSON.parse(content);
+          const parsed = JSON.parse(content);
+          const data: HistoryEntry[] = Array.isArray(parsed) ? parsed : [];
 
           const now = Date.now();
           const days = retentionDaysRef.current;
