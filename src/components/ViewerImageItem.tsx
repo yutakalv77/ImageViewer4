@@ -44,21 +44,29 @@ export function ViewerImageItem({
   const [fitScale, setFitScale] = useState(1);
   const localClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clickTimerRef = sharedClickTimerRef ?? localClickTimerRef;
+  const ownedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 画像パスが変わったら失敗フラグと保留中のクリックタイマーをリセット
+  // 画像パスが変わったら失敗フラグと自身が開始したクリックタイマーのみをリセット
   useEffect(() => {
     setLoadFailed(false);
-    if (clickTimerRef.current) {
-      clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
+    if (ownedTimerRef.current) {
+      clearTimeout(ownedTimerRef.current);
+      if (clickTimerRef.current === ownedTimerRef.current) {
+        clickTimerRef.current = null;
+      }
+      ownedTimerRef.current = null;
     }
   }, [image.path]);
 
-  // コンポーネント破棄時にタイマーをクリーンアップ
+  // コンポーネント破棄時に自身が開始したタイマーのみをクリーンアップ
   useEffect(() => {
     return () => {
-      if (clickTimerRef.current) {
-        clearTimeout(clickTimerRef.current);
+      if (ownedTimerRef.current) {
+        clearTimeout(ownedTimerRef.current);
+        if (clickTimerRef.current === ownedTimerRef.current) {
+          clickTimerRef.current = null;
+        }
+        ownedTimerRef.current = null;
       }
     };
   }, []);
@@ -115,15 +123,23 @@ export function ViewerImageItem({
         clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
       }
+      ownedTimerRef.current = null;
 
-      clickTimerRef.current = setTimeout(() => {
-        clickTimerRef.current = null;
+      const timer = setTimeout(() => {
+        if (clickTimerRef.current === timer) {
+          clickTimerRef.current = null;
+        }
+        if (ownedTimerRef.current === timer) {
+          ownedTimerRef.current = null;
+        }
         if (isRight) {
           isRtl ? onPrev() : onNext();
         } else {
           isRtl ? onNext() : onPrev();
         }
       }, DOUBLE_CLICK_DELAY_MS);
+      ownedTimerRef.current = timer;
+      clickTimerRef.current = timer;
     },
     [isMagnifierActive, isZoomed, readingDirection, onNext, onPrev]
   );
@@ -135,6 +151,7 @@ export function ViewerImageItem({
         clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
       }
+      ownedTimerRef.current = null;
       onDoubleClick?.(e);
     },
     [onDoubleClick]

@@ -65,7 +65,9 @@ export function ContextMenu({ x, y, onClose, items }: ContextMenuProps) {
     if (y + menuHeight > window.innerHeight) {
       nextY = Math.max(0, y - menuHeight);
     }
-    setAdjustedPos({ x: nextX, y: nextY });
+    setAdjustedPos((prev) =>
+      prev.x === nextX && prev.y === nextY ? prev : { x: nextX, y: nextY }
+    );
   }, [x, y, items.length]);
 
   return (

@@ -101,6 +101,10 @@ export function useZoomPan({
     const result = calculateStepZoom(scaleRef.current, offsetRef.current, containerSize, "out");
     setScale(result.scale);
     setOffset(result.offset);
+    if (result.scale <= 1.01) {
+      hasDraggedRef.current = false;
+      setHasDragged(false);
+    }
   }, [enabled, getContainerSize]);
 
   const getActualScale = useCallback(
@@ -195,6 +199,10 @@ export function useZoomPan({
       const result = calculateWheelZoom(scaleRef.current, offsetRef.current, cursorPos, containerSize, e.deltaY);
       setScale(result.scale);
       setOffset(result.offset);
+      if (result.scale <= 1.01) {
+        hasDraggedRef.current = false;
+        setHasDragged(false);
+      }
       return true;
     },
     [enabled, containerRef, getContainerSize]
@@ -254,8 +262,13 @@ export function useZoomPan({
   useEffect(() => {
     if (!isDragging) return;
 
-    const handleWindowMouseMove = (e: MouseEvent) => {
-      const currentPos = { x: e.clientX, y: e.clientY };
+    let dragRafId: number | null = null;
+    let latestPos: Point | null = null;
+
+    const applyDragMove = () => {
+      dragRafId = null;
+      if (!latestPos) return;
+      const currentPos = latestPos;
       if (!hasDraggedRef.current && isDragThresholdExceeded(dragStartRef.current, currentPos)) {
         hasDraggedRef.current = true;
         setHasDragged(true);
@@ -274,7 +287,22 @@ export function useZoomPan({
       setOffset(clamped);
     };
 
+    const handleWindowMouseMove = (e: MouseEvent) => {
+      latestPos = { x: e.clientX, y: e.clientY };
+      if (typeof requestAnimationFrame === "undefined") {
+        applyDragMove();
+        return;
+      }
+      if (dragRafId === null) {
+        dragRafId = requestAnimationFrame(applyDragMove);
+      }
+    };
+
     const handleWindowMouseUp = () => {
+      if (dragRafId !== null) {
+        cancelAnimationFrame(dragRafId);
+        dragRafId = null;
+      }
       setIsDragging(false);
     };
 
@@ -282,6 +310,9 @@ export function useZoomPan({
     window.addEventListener("mouseup", handleWindowMouseUp);
     window.addEventListener("blur", handleWindowMouseUp);
     return () => {
+      if (dragRafId !== null) {
+        cancelAnimationFrame(dragRafId);
+      }
       window.removeEventListener("mousemove", handleWindowMouseMove);
       window.removeEventListener("mouseup", handleWindowMouseUp);
       window.removeEventListener("blur", handleWindowMouseUp);
