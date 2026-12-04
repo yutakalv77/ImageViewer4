@@ -120,7 +120,7 @@ export const Gallery = React.memo(function Gallery({
 
   // Save scroll position when currentPath changes or unmounts
   useEffect(() => {
-    lastScrollTopRef.current = mainContentRef.current?.scrollTop ?? 0;
+    lastScrollTopRef.current = 0;
     return () => {
       if (currentPath && !isRestoringRef.current && onSaveScrollPosition) {
         onSaveScrollPosition(currentPath, lastScrollTopRef.current);
@@ -155,9 +155,11 @@ export const Gallery = React.memo(function Gallery({
 
     const finalizeScroll = () => {
       lastRestoredNavIdRef.current = navId;
+      lastScrollTopRef.current = mainContentRef.current?.scrollTop ?? 0;
       // Double RAF ensures that DOM layout and synthetic scroll events have fully settled
       rafId = requestAnimationFrame(() => {
         rafId = requestAnimationFrame(() => {
+          lastScrollTopRef.current = mainContentRef.current?.scrollTop ?? 0;
           isRestoringRef.current = false;
         });
       });
