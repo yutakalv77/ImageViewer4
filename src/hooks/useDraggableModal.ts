@@ -44,11 +44,13 @@ export function useDraggableModal({
   }, [isOpen, isInitialized, size.w, size.h]);
 
   const handleMouseDown = useCallback((e: ReactMouseEvent) => {
+    if (typeof e.button === "number" && e.button !== 0) return;
     isDragging.current = true;
     dragStart.current = { x: e.clientX - posRef.current.x, y: e.clientY - posRef.current.y };
   }, []);
 
   const handleResizeStart = useCallback((e: ReactMouseEvent, dir: string) => {
+    if (typeof e.button === "number" && e.button !== 0) return;
     e.stopPropagation();
     isResizing.current = dir;
     resizeStart.current = { x: e.clientX, y: e.clientY, w: sizeRef.current.w, h: sizeRef.current.h };

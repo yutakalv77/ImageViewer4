@@ -944,6 +944,7 @@ pub fn create_folder_thumbnail(
 
 struct InFlightEntry {
     done: Mutex<bool>,
+    result: Mutex<Option<Result<String, String>>>,
     cvar: Condvar,
 }
 
@@ -970,7 +971,7 @@ impl Drop for InFlightGuard {
 }
 
 /// Runs `generator` exclusively for `target`. If another thread is already generating
-/// the same `target`, waits for it to finish and reuses the cached file if present.
+/// the same `target`, waits for it to finish and reuses the result or cached file.
 fn run_deduped_thumbnail<F>(target: &Path, generator: F) -> Result<String, String>
 where
     F: FnOnce() -> Result<String, String>,
@@ -985,18 +986,24 @@ where
             } else {
                 let entry = Arc::new(InFlightEntry {
                     done: Mutex::new(false),
+                    result: Mutex::new(None),
                     cvar: Condvar::new(),
                 });
                 map.insert(target.to_path_buf(), Arc::clone(&entry));
                 let _guard = InFlightGuard {
                     target: target.to_path_buf(),
-                    entry,
+                    entry: Arc::clone(&entry),
                 };
                 drop(map);
-                if target.exists() {
-                    return Ok(target.to_string_lossy().to_string());
+                let res = if target.exists() {
+                    Ok(target.to_string_lossy().to_string())
+                } else {
+                    generator()
+                };
+                if let Ok(mut slot) = entry.result.lock() {
+                    *slot = Some(res.clone());
                 }
-                return generator();
+                return res;
             }
         };
 
@@ -1004,10 +1011,15 @@ where
             if let Ok(done) = entry.done.lock() {
                 let _unused = entry.cvar.wait_while(done, |d| !*d);
             }
+            if let Ok(slot) = entry.result.lock() {
+                if let Some(res) = slot.as_ref() {
+                    return res.clone();
+                }
+            }
             if target.exists() {
                 return Ok(target.to_string_lossy().to_string());
             }
-            // Previous attempt failed or didn't produce `target`; retry loop to take ownership
+            // Only reached if the owning thread panicked before storing a result
         }
     }
 }
@@ -1931,6 +1943,37 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
 
         let _ = fs::remove_file(&target);
+        let _ = fs::remove_dir(&temp_dir);
+    }
+
+    #[test]
+    fn test_run_deduped_thumbnail_shares_fallback_without_target() {
+        use std::sync::atomic::AtomicUsize;
+
+        let temp_dir = std::env::temp_dir().join("iv_test_dedup_fallback");
+        let _ = fs::create_dir_all(&temp_dir);
+        let target = temp_dir.join("missing_target.jpg");
+        let _ = fs::remove_file(&target);
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let t = target.clone();
+            let c = Arc::clone(&calls);
+            handles.push(std::thread::spawn(move || {
+                run_deduped_thumbnail(&t, || {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                    Ok("fallback_original.png".to_string())
+                })
+            }));
+        }
+
+        for h in handles {
+            assert_eq!(h.join().unwrap().unwrap(), "fallback_original.png");
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
         let _ = fs::remove_dir(&temp_dir);
     }
 }
