@@ -134,14 +134,12 @@ export const Gallery = React.memo(function Gallery({
 
     if (loading) {
       isRestoringRef.current = true;
-      if (targetScrollTop === 0 && !targetEntryPath) {
-        container.scrollTop = 0;
-      }
       return;
     }
 
     // If this navigation has already been restored, do not re-apply on subsequent render updates
     if (lastRestoredNavIdRef.current === navId && navId > 0) {
+      isRestoringRef.current = false;
       return;
     }
 
@@ -247,18 +245,22 @@ export const Gallery = React.memo(function Gallery({
     setContextMenu(null);
   }, [currentPath, reset]);
 
-  const handleContextMenu = (e: React.MouseEvent, entry: EntryItem, index: number) => {
+  const handleContextMenu = useCallback((e: React.MouseEvent, entry: EntryItem, index: number) => {
     e.preventDefault();
     setSelectedIndex(index);
     setContextMenu({ x: e.clientX, y: e.clientY, entry, index });
-  };
+  }, [setSelectedIndex]);
 
   const handleRename = useCallback(async (index: number, newName: string) => {
     const entry = displayEntries[index];
     setEditingIndex(-1);
-    
-    if (!newName || newName === entry.name) return;
-    await onRenameEntry(entry.path, newName);
+
+    if (!entry || !newName || newName === entry.name) return;
+    try {
+      await onRenameEntry(entry.path, newName);
+    } catch {
+      // Error dialog is handled by useFileOperations
+    }
   }, [displayEntries, onRenameEntry, setEditingIndex]);
 
   const copyToClipboard = async (path: string) => {

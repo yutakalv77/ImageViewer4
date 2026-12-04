@@ -203,4 +203,38 @@ describe("useViewerShortcuts and processViewerKeyDown", () => {
     expect(actions.transform.rotateClockwise).not.toHaveBeenCalled();
     expect(actions.magnifier.toggleMagnifier).not.toHaveBeenCalled();
   });
+
+  it("Alt+Space ではページ送りが誤発火せず、ModalWindow 表示中はショートカットが抑止されること", () => {
+    const handledAltSpace = processViewerKeyDown(
+      createFakeEvent({ key: " ", altKey: true }),
+      {
+        readingDirection: "ltr",
+        canRename: true,
+        canDelete: true,
+        actions,
+      }
+    );
+    expect(handledAltSpace).toBe(false);
+    expect(actions.handleNext).not.toHaveBeenCalled();
+
+    const modalOverlay = document.createElement("div");
+    modalOverlay.className = "settings-window-overlay";
+    document.body.appendChild(modalOverlay);
+
+    renderHook(() =>
+      useViewerShortcuts({
+        isOpen: true,
+        isRenameOpen: false,
+        readingDirection: "ltr",
+        canRename: true,
+        canDelete: true,
+        actions,
+      })
+    );
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+    expect(actions.handleNext).not.toHaveBeenCalled();
+
+    document.body.removeChild(modalOverlay);
+  });
 });

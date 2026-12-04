@@ -51,7 +51,15 @@ export function SlideIntervalModal() {
                 max="99.9"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleOk()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    handleOk();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onClose();
+                  }
+                }}
               />
               <span style={{ display: 'flex', alignItems: 'center', color: '#aaa' }}>{t('slide_menu.interval_unit')}</span>
             </div>

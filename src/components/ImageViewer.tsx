@@ -124,18 +124,19 @@ export function ImageViewer({
   }, [isOpen, resetTransform]);
 
   // Register zoom controls to UIContext
+  const registerZoomControls = context?.registerZoomControls;
   useEffect(() => {
-    if (context?.registerZoomControls && isOpen) {
-      context.registerZoomControls({
+    if (registerZoomControls && isOpen) {
+      registerZoomControls({
         zoomActualSize: zoomPan.toggleActualSize,
         zoomFit: zoomPan.resetZoom,
         isZoomed: zoomPan.isZoomed,
       });
       return () => {
-        context.registerZoomControls(null);
+        registerZoomControls(null);
       };
     }
-  }, [context, isOpen, zoomPan.toggleActualSize, zoomPan.resetZoom, zoomPan.isZoomed]);
+  }, [registerZoomControls, isOpen, zoomPan.toggleActualSize, zoomPan.resetZoom, zoomPan.isZoomed]);
 
   // Auto-close magnifier when viewer closes
   useEffect(() => {

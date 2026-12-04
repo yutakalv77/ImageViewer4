@@ -32,7 +32,7 @@ export function useGalleryNavigation(
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (editingIndex !== -1) return;
     if (isTargetEditable(e.target)) return;
-    if (document.querySelector('.viewer-overlay') || document.querySelector('.settings-overlay') || document.querySelector('.image-info-overlay')) return;
+    if (document.querySelector('.viewer-overlay, .settings-overlay, .settings-window-overlay, .image-info-overlay')) return;
     if (!entries || entries.length === 0) return;
 
     let nextIndex = selectedIndex;

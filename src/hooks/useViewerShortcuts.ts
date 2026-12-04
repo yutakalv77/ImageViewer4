@@ -64,7 +64,7 @@ export function processViewerKeyDown(
   const nextKey = isRtl ? "ArrowLeft" : "ArrowRight";
   const prevKey = isRtl ? "ArrowRight" : "ArrowLeft";
 
-  if (e.key === nextKey || e.key === " ") {
+  if (e.key === nextKey || (e.key === " " && !e.ctrlKey && !e.altKey && !e.metaKey)) {
     e.preventDefault();
     actions.handleNext();
     return true;
@@ -233,7 +233,7 @@ export function useViewerShortcuts({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isTargetEditable(e.target)) return;
-      if (document.querySelector(".settings-overlay, .modal-overlay, .context-menu")) return;
+      if (document.querySelector(".settings-overlay, .settings-window-overlay, .image-info-overlay, .modal-overlay, .menu-dropdown, .context-menu")) return;
 
       processViewerKeyDown(e, latestOptionsRef.current);
     };
