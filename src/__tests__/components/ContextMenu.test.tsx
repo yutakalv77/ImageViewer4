@@ -62,6 +62,29 @@ describe("ContextMenu component", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("メニュー外を左クリックで閉じた際、後続の背後要素への click が抑止されること", () => {
+    const onClose = vi.fn();
+    const onOutsideClick = vi.fn();
+    const items: ContextMenuItem[] = [{ label: "Item", onClick: vi.fn() }];
+
+    render(
+      <div>
+        <button data-testid="outside-btn" onClick={onOutsideClick}>Outside Button</button>
+        <ContextMenu x={50} y={50} onClose={onClose} items={items} />
+      </div>
+    );
+
+    const btn = screen.getByTestId("outside-btn");
+    fireEvent.mouseDown(btn, { button: 0 });
+    fireEvent.click(btn);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOutsideClick).not.toHaveBeenCalled();
+
+    // Subsequent click should work normally
+    fireEvent.click(btn);
+    expect(onOutsideClick).toHaveBeenCalledTimes(1);
+  });
+
   it("Escape キー押下で onClose が呼ばれること", () => {
     const onClose = vi.fn();
     const items: ContextMenuItem[] = [{ label: "Item", onClick: vi.fn() }];
