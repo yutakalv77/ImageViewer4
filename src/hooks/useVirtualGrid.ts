@@ -45,67 +45,12 @@ export function useVirtualGrid({
   padding = 20,
   overscanRows = 2,
 }: UseVirtualGridOptions): UseVirtualGridResult {
-  const [scrollTop, setScrollTop] = useState(0);
+  const [rowRange, setRowRange] = useState({ startRow: 0, endRow: -1 });
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
 
   const rafIdRef = useRef<number | null>(null);
-
-  // Synchronize container scroll
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const onScroll = () => {
-      if (rafIdRef.current !== null) return;
-      rafIdRef.current = requestAnimationFrame(() => {
-        if (containerRef.current) {
-          setScrollTop(containerRef.current.scrollTop);
-        }
-        rafIdRef.current = null;
-      });
-    };
-
-    // Initial scroll position
-    setScrollTop(container.scrollTop);
-    container.addEventListener("scroll", onScroll, { passive: true });
-
-    return () => {
-      container.removeEventListener("scroll", onScroll);
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-    };
-  }, [containerRef]);
-
-  // Observe container dimensions
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const updateSize = () => {
-      if (container) {
-        setContainerSize({
-          width: container.clientWidth,
-          height: container.clientHeight,
-        });
-      }
-    };
-
-    updateSize();
-
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(() => {
-        updateSize();
-      });
-      observer.observe(container);
-      return () => observer.disconnect();
-    } else {
-      window.addEventListener("resize", updateSize);
-      return () => window.removeEventListener("resize", updateSize);
-    }
-  }, [containerRef]);
+  const scrollTopRef = useRef(0);
 
   // Calculate layout metrics
   const columns = useMemo(() => {
@@ -124,18 +69,101 @@ export function useVirtualGrid({
     return calculateTotalHeight(totalRows, rowHeight, gap, padding);
   }, [totalRows, rowHeight, gap, padding]);
 
-  const { startRow, endRow } = useMemo(() => {
-    const effectiveHeight = containerSize.height || 600;
-    return calculateVisibleRowRange(
-      scrollTop,
-      effectiveHeight,
-      totalRows,
-      rowHeight,
-      gap,
-      padding,
-      overscanRows
+  const layoutParamsRef = useRef({
+    effectiveHeight: containerSize.height || 600,
+    totalRows,
+    rowHeight,
+    gap,
+    padding,
+    overscanRows,
+  });
+  layoutParamsRef.current = {
+    effectiveHeight: containerSize.height || 600,
+    totalRows,
+    rowHeight,
+    gap,
+    padding,
+    overscanRows,
+  };
+
+  const syncRowRange = useCallback((scrollY: number) => {
+    scrollTopRef.current = scrollY;
+    const p = layoutParamsRef.current;
+    const next = calculateVisibleRowRange(
+      scrollY,
+      p.effectiveHeight,
+      p.totalRows,
+      p.rowHeight,
+      p.gap,
+      p.padding,
+      p.overscanRows
     );
-  }, [scrollTop, containerSize.height, totalRows, rowHeight, gap, padding, overscanRows]);
+    setRowRange((prev) =>
+      prev.startRow === next.startRow && prev.endRow === next.endRow ? prev : next
+    );
+  }, []);
+
+  // Recalculate visible row range when layout parameters change
+  useEffect(() => {
+    const currentScroll = containerRef.current ? containerRef.current.scrollTop : scrollTopRef.current;
+    syncRowRange(currentScroll);
+  }, [containerRef, containerSize.height, totalRows, rowHeight, gap, padding, overscanRows, syncRowRange]);
+
+  // Synchronize container scroll (only triggers re-render when visible row range actually changes)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const onScroll = () => {
+      if (rafIdRef.current !== null) return;
+      rafIdRef.current = requestAnimationFrame(() => {
+        if (containerRef.current) {
+          syncRowRange(containerRef.current.scrollTop);
+        }
+        rafIdRef.current = null;
+      });
+    };
+
+    syncRowRange(container.scrollTop);
+    container.addEventListener("scroll", onScroll, { passive: true });
+
+    return () => {
+      container.removeEventListener("scroll", onScroll);
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, [containerRef, syncRowRange]);
+
+  // Observe container dimensions
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const updateSize = () => {
+      if (container) {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        setContainerSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }
+    };
+
+    updateSize();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => {
+        updateSize();
+      });
+      observer.observe(container);
+      return () => observer.disconnect();
+    } else {
+      window.addEventListener("resize", updateSize);
+      return () => window.removeEventListener("resize", updateSize);
+    }
+  }, [containerRef]);
+
+  const { startRow, endRow } = rowRange;
 
   const { startIndex, endIndex } = useMemo(() => {
     return calculateVisibleItemIndices(startRow, endRow, columns, totalItems);
@@ -162,10 +190,10 @@ export function useVirtualGrid({
 
       if (newScroll !== container.scrollTop) {
         container.scrollTop = newScroll;
-        setScrollTop(newScroll);
+        syncRowRange(newScroll);
       }
     },
-    [containerRef, totalItems, columns, rowHeight, gap, padding]
+    [containerRef, totalItems, columns, rowHeight, gap, padding, syncRowRange]
   );
 
   const measureElement = useCallback((el: HTMLElement | null) => {

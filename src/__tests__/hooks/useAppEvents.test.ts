@@ -116,4 +116,17 @@ describe("useAppEvents hook", () => {
     expect(handlers.onCloseInfoModal).toHaveBeenCalledTimes(1);
     expect(handlers.onGoUp).not.toHaveBeenCalled();
   });
+
+  it("ビューワー表示時、EscapeキーはuseViewerShortcutsへ委譲しuseAppEventsではcloseViewerを呼ばないこと", () => {
+    const handlers = createMockHandlers();
+    renderHook(() =>
+      useAppEvents(handlers, { ...defaultState, isViewerOpen: true })
+    );
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+
+    expect(handlers.closeViewer).not.toHaveBeenCalled();
+  });
 });

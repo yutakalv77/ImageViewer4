@@ -83,23 +83,18 @@ export function useMagnifier(
   const isQuarterRotatedRef = useRef(isQuarterRotated);
   isQuarterRotatedRef.current = isQuarterRotated;
 
-  // Reset active image when image key (e.g. currentIndex) changes
-  useEffect(() => {
-    setPointerState((prev) => ({
-      ...prev,
-      activeImageSrc: null,
-      activeImageRect: null,
-    }));
-  }, [activeKey]);
-
-  // Automatically initialize container dimensions and active image when activated
-  useEffect(() => {
-    if (!isMagnifierActive) return;
+  // Sync active image & container rect (used on activation, page change, image load, and transform transition end)
+  const syncActiveImage = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const cRect = container.getBoundingClientRect();
-    const imgEl = container.querySelector<HTMLImageElement>("img.viewer-image");
+    const imgEl =
+      findViewerImageElement(
+        cRect.left + pointerStateRef.current.cursorPos.x,
+        cRect.top + pointerStateRef.current.cursorPos.y,
+        container
+      ) || container.querySelector<HTMLImageElement>("img.viewer-image");
     const src = imgEl ? (imgEl.currentSrc || imgEl.src) : null;
     const containedRect = imgEl && src
       ? resolveContainedRect(imgEl, cRect, isQuarterRotatedRef.current)
@@ -111,10 +106,50 @@ export function useMagnifier(
           ? { x: cRect.width / 2, y: cRect.height / 2 }
           : prev.cursorPos,
       containerRect: { width: cRect.width, height: cRect.height },
-      activeImageSrc: src ?? prev.activeImageSrc,
-      activeImageRect: containedRect ?? prev.activeImageRect,
+      activeImageSrc: src,
+      activeImageRect: containedRect,
     }));
-  }, [isMagnifierActive, containerRef, isQuarterRotated]);
+  }, [containerRef]);
+
+  const pointerStateRef = useRef(pointerState);
+  pointerStateRef.current = pointerState;
+
+  // Keep active image synchronized when magnifier is active, page changes, rotation changes, or image finishes loading/transitioning
+  useEffect(() => {
+    if (!isMagnifierActive) return;
+
+    syncActiveImage();
+    const rafId = typeof requestAnimationFrame !== "undefined"
+      ? requestAnimationFrame(() => syncActiveImage())
+      : null;
+
+    const container = containerRef.current;
+    if (!container) {
+      return () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+      };
+    }
+
+    const handleImageLoad = (e: Event) => {
+      if ((e.target as HTMLElement | null)?.classList?.contains("viewer-image")) {
+        syncActiveImage();
+      }
+    };
+    const handleTransitionEnd = (e: TransitionEvent) => {
+      if (e.propertyName === "transform") {
+        syncActiveImage();
+      }
+    };
+
+    container.addEventListener("load", handleImageLoad, true);
+    container.addEventListener("transitionend", handleTransitionEnd);
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      container.removeEventListener("load", handleImageLoad, true);
+      container.removeEventListener("transitionend", handleTransitionEnd);
+    };
+  }, [isMagnifierActive, activeKey, isQuarterRotated, containerRef, syncActiveImage]);
 
   const toggleMagnifier = useCallback(() => {
     setMagnifierActive((prev) => !prev);
