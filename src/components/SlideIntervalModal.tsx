@@ -17,9 +17,20 @@ export function SlideIntervalModal() {
     if (isIntervalDialogOpen) {
       setValue(slideInterval.toString());
       const timer = setTimeout(() => inputRef.current?.focus(), 50);
-      return () => clearTimeout(timer);
+      const handleWindowKeyDown = (e: KeyboardEvent) => {
+        if (!e.isComposing && e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsIntervalDialogOpen(false);
+        }
+      };
+      window.addEventListener("keydown", handleWindowKeyDown);
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener("keydown", handleWindowKeyDown);
+      };
     }
-  }, [isIntervalDialogOpen, slideInterval]);
+  }, [isIntervalDialogOpen, slideInterval, setIsIntervalDialogOpen]);
 
   if (!isIntervalDialogOpen) return null;
 

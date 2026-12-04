@@ -515,7 +515,14 @@ pub fn read_first_image_bytes(zip_path: &Path) -> Result<(Vec<u8>, String, &'sta
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index(i) {
             let decoded_name = decode_entry_name(entry.name_raw()).replace('\\', "/");
-            if !entry.is_dir() && is_supported_image_name(&decoded_name) {
+            if !entry.is_dir()
+                && is_supported_image_name(&decoded_name)
+                && !Path::new(&decoded_name)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("svg"))
+                    .unwrap_or(false)
+            {
                 image_candidates.push((i, decoded_name));
             }
         }
