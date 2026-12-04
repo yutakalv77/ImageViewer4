@@ -200,10 +200,14 @@ function App() {
     }
   }, [currentPath, recordHistory, isStarted]);
 
+  const viewerCurrentIndexRef = useRef(viewerState.currentIndex);
+  viewerCurrentIndexRef.current = viewerState.currentIndex;
+
   const startSlideshow = useCallback(async () => {
     if (images.length === 0) return;
-    const startIndex = viewerState.currentIndex >= 0 && viewerState.currentIndex < images.length 
-      ? viewerState.currentIndex 
+    const currentIdx = viewerCurrentIndexRef.current;
+    const startIndex = currentIdx >= 0 && currentIdx < images.length
+      ? currentIdx
       : 0;
     setViewerState({ isOpen: true, currentIndex: startIndex });
     startTimer();
@@ -212,7 +216,7 @@ function App() {
     } catch (e) {
       console.error("Failed to set fullscreen:", e);
     }
-  }, [images.length, viewerState.currentIndex, startTimer, setViewerState]);
+  }, [images.length, startTimer, setViewerState]);
 
   const handleRevealCurrentPath = useCallback(async () => {
     if (currentPath && !isVirtualPath(currentPath)) {

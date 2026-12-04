@@ -26,6 +26,7 @@ export function RenameModal({
   const [value, setValue] = useState(currentName);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const mouseDownOnOverlayRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -104,11 +105,17 @@ export function RenameModal({
   return (
     <div
       className="settings-overlay"
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        mouseDownOnOverlayRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
         e.stopPropagation();
-        onClose();
+        if (mouseDownOnOverlayRef.current && e.target === e.currentTarget) {
+          onClose();
+        }
+        mouseDownOnOverlayRef.current = false;
       }}
-      onMouseDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.stopPropagation()}

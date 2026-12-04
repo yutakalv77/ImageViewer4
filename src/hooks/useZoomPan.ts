@@ -264,6 +264,10 @@ export function useZoomPan({
 
   // Track pointer movement and release on window while dragging so leaving the window/header doesn't stick
   useEffect(() => {
+    if (!enabled) {
+      setIsDragging(false);
+      return;
+    }
     if (!isDragging) return;
 
     let dragRafId: number | null = null;
@@ -321,7 +325,7 @@ export function useZoomPan({
       window.removeEventListener("mouseup", handleWindowMouseUp);
       window.removeEventListener("blur", handleWindowMouseUp);
     };
-  }, [isDragging, getContainerSize]);
+  }, [enabled, isDragging, getContainerSize]);
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
