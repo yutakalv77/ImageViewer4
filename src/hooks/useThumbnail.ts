@@ -75,7 +75,7 @@ export function useThumbnail(
 
   useEffect(() => {
     const memPath = getCachedThumbnailPath(entry.path);
-    if (thumbSrc || hasError || (!entry.thumbnail_path && memPath !== undefined)) return;
+    if (entry.thumbnail_path || thumbSrc || hasError || memPath !== undefined) return;
 
     const el = elementRef.current;
     if (!el) return;

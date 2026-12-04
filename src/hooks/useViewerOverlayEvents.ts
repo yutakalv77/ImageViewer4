@@ -86,20 +86,25 @@ export function useViewerOverlayEvents({
     [onNext, onPrev]
   );
 
+  const magnifierHandleWheel = magnifier.handleWheel;
+  const magnifierHandleMouseMove = magnifier.handleMouseMove;
+  const zoomPanHandleWheel = zoomPan.handleWheel;
+  const zoomPanHandleDoubleClick = zoomPan.handleDoubleClick;
+
   const handleWheel = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
-      if (magnifier.handleWheel(e)) return;
-      if (zoomPan.handleWheel(e)) return;
+      if (magnifierHandleWheel(e)) return;
+      if (zoomPanHandleWheel(e)) return;
       handleBaseWheel(e);
     },
-    [magnifier, zoomPan, handleBaseWheel]
+    [magnifierHandleWheel, zoomPanHandleWheel, handleBaseWheel]
   );
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      magnifier.handleMouseMove(e);
+      magnifierHandleMouseMove(e);
     },
-    [magnifier]
+    [magnifierHandleMouseMove]
   );
 
   const handleOverlayClick = useCallback(() => {
@@ -129,9 +134,9 @@ export function useViewerOverlayEvents({
         clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
       }
-      zoomPan.handleDoubleClick(e);
+      zoomPanHandleDoubleClick(e);
     },
-    [zoomPan]
+    [zoomPanHandleDoubleClick]
   );
 
   return {

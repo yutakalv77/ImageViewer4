@@ -54,7 +54,10 @@ export function SlideIntervalModal() {
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent?.isComposing) return;
                   if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
                     handleOk();
                   } else if (e.key === 'Escape') {
                     e.preventDefault();
