@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -18,14 +18,26 @@ export function useThumbnailCache(): UseThumbnailCacheResult {
   const { t } = useTranslation();
   const [cacheSize, setCacheSize] = useState<number | null>(null);
   const [isClearing, setIsClearing] = useState(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const fetchCacheSize = useCallback(async () => {
     try {
       const size = await invoke<number>("get_thumbnail_cache_size");
-      setCacheSize(size);
+      if (isMountedRef.current) {
+        setCacheSize(size);
+      }
     } catch (e) {
       console.error("Failed to get cache size:", e);
-      setCacheSize(0);
+      if (isMountedRef.current) {
+        setCacheSize(0);
+      }
     }
   }, []);
 
@@ -42,7 +54,7 @@ export function useThumbnailCache(): UseThumbnailCacheResult {
 
       if (!confirmed) return false;
 
-      setIsClearing(true);
+      if (isMountedRef.current) setIsClearing(true);
       await invoke("clear_thumbnail_cache");
       clearThumbnailMemoryCache();
       await fetchCacheSize();
@@ -51,7 +63,7 @@ export function useThumbnailCache(): UseThumbnailCacheResult {
       console.error("Failed to clear cache:", e);
       return false;
     } finally {
-      setIsClearing(false);
+      if (isMountedRef.current) setIsClearing(false);
     }
   }, [t, fetchCacheSize]);
 
