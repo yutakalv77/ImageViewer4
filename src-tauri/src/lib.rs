@@ -444,8 +444,8 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
     }
 
     let mut result = Vec::new();
-    if let Ok(entries) = fs::read_dir(root) {
-        for entry in entries.flatten() {
+    let entries = fs::read_dir(root).map_err(|e| format!("Failed to read directory: {}", e))?;
+    for entry in entries.flatten() {
             let entry_path = entry.path();
             let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or_else(|_| entry_path.is_dir());
             let name = entry_path
@@ -513,7 +513,6 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                 });
             }
         }
-    }
 
     result.sort_by_cached_key(|e| (!e.is_dir, e.name.to_lowercase()));
 
@@ -750,9 +749,20 @@ async fn search_everything(
     }
 }
 
+fn rename_item(old_path: &Path, new_path: &Path) -> Result<(), String> {
+    if new_path.exists()
+        && !old_path
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&new_path.to_string_lossy())
+    {
+        return Err(format!("Destination already exists: {}", new_path.display()));
+    }
+    fs::rename(old_path, new_path).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn rename_entry(old_path: String, new_path: String) -> Result<(), String> {
-    fs::rename(old_path, new_path).map_err(|e| e.to_string())
+    rename_item(Path::new(&old_path), Path::new(&new_path))
 }
 
 pub(crate) fn trash_item(path: &Path) -> Result<(), String> {
@@ -763,8 +773,10 @@ pub(crate) fn trash_item(path: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn trash_entry(path: String) -> Result<(), String> {
-    trash_item(Path::new(&path))
+async fn trash_entry(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || trash_item(Path::new(&path)))
+        .await
+        .map_err(|e| format!("Failed to join trash_entry task: {}", e))?
 }
 
 

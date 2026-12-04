@@ -84,6 +84,7 @@ export function RenameModal({
       e.stopPropagation();
       if (e.nativeEvent) {
         e.nativeEvent.stopImmediatePropagation();
+        if (e.nativeEvent.isComposing) return;
       }
       if (e.key === "Enter") {
         e.preventDefault();

@@ -65,7 +65,7 @@ export function useFavorites(dataStoragePath: string) {
       } catch (e) {
         console.error("Failed to load favorites:", e);
         if (!cancelled) {
-          skipNextSaveRef.current = true;
+          skipNextSaveRef.current = false;
           canAutoSaveRef.current = false;
         }
       } finally {
