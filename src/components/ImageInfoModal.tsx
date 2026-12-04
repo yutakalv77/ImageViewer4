@@ -25,7 +25,10 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
   const [loading, setLoading] = useState(true);
 
   // Position State for dragging
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [pos, setPos] = useState(() => ({
+    x: Math.max(0, (window.innerWidth - 550) / 2),
+    y: Math.max(20, (window.innerHeight - 500) / 2),
+  }));
   const [isInitialized, setIsInitialized] = useState(false);
   const isDragging = useRef(false);
   const dragStart = useRef({ x: 0, y: 0 });
@@ -122,8 +125,36 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  if (loading && !info) return null;
-  if (!info) return null;
+  if (!loading && !info) return null;
+
+  if (!info) {
+    return (
+      <div className="settings-window-overlay image-info-overlay">
+        <div
+          className="settings-modal draggable-window image-info-modal"
+          style={{
+            left: `${pos.x}px`,
+            top: `${pos.y}px`,
+            position: 'fixed',
+            margin: 0
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="settings-header window-title-bar" onMouseDown={handleMouseDown}>
+            <h2>{t('image_info.title')}</h2>
+            <button
+              className="close-button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={onClose}
+            >&times;</button>
+          </div>
+          <div className="image-info-body">
+            <p>{t('common.loading')}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const formatSize = (bytes: number) => {
     const mb = bytes / (1024 * 1024);
