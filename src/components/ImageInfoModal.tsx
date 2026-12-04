@@ -69,8 +69,12 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
     }
   }, [loading, info, isInitialized]);
 
+  const [isDraggingState, setIsDraggingState] = useState(false);
+
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (typeof e.button === "number" && e.button !== 0) return;
     isDragging.current = true;
+    setIsDraggingState(true);
     dragStart.current = { x: e.clientX - pos.x, y: e.clientY - pos.y };
   };
 
@@ -85,16 +89,18 @@ export function ImageInfoModal({ path, onClose }: ImageInfoModalProps) {
 
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
+    setIsDraggingState(false);
   }, []);
 
   useEffect(() => {
+    if (!isDraggingState) return;
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [handleMouseMove, handleMouseUp]);
+  }, [isDraggingState, handleMouseMove, handleMouseUp]);
 
   if (loading && !info) return null;
   if (!info) return null;

@@ -65,39 +65,48 @@ pub(crate) fn is_image(path: &Path) -> bool {
 
 pub(crate) fn find_first_image_in_dir(dir_path: &Path) -> Option<String> {
     let entries = fs::read_dir(dir_path).ok()?;
-    let mut first_image: Option<PathBuf> = None;
-    let mut subdirs = Vec::new();
+    let mut first_image: Option<(String, PathBuf)> = None;
+    let mut subdirs: Vec<(String, PathBuf)> = Vec::new();
 
     for entry in entries.flatten() {
         let path = entry.path();
         let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or_else(|_| path.is_dir());
+        let key = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+
         if !is_dir && is_image(&path) {
-            if first_image.as_ref().map_or(true, |cur| path < *cur) {
-                first_image = Some(path);
+            if first_image.as_ref().map_or(true, |(cur_key, _)| key < *cur_key) {
+                first_image = Some((key, path));
             }
         } else if is_dir {
-            subdirs.push(path);
+            subdirs.push((key, path));
         }
     }
 
-    if let Some(img) = first_image {
+    if let Some((_, img)) = first_image {
         return Some(img.to_string_lossy().to_string());
     }
 
-    subdirs.sort();
-    for subdir in subdirs.into_iter().take(5) {
+    subdirs.sort_by(|(a, _), (b, _)| a.cmp(b));
+    for (_, subdir) in subdirs.into_iter().take(5) {
         if let Ok(sub_entries) = fs::read_dir(&subdir) {
-            let mut sub_first: Option<PathBuf> = None;
+            let mut sub_first: Option<(String, PathBuf)> = None;
             for sub_entry in sub_entries.flatten() {
                 let sub_path = sub_entry.path();
                 let is_file = sub_entry.file_type().map(|ft| ft.is_file()).unwrap_or_else(|_| sub_path.is_file());
                 if is_file && is_image(&sub_path) {
-                    if sub_first.as_ref().map_or(true, |cur| sub_path < *cur) {
-                        sub_first = Some(sub_path);
+                    let key = sub_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_lowercase())
+                        .unwrap_or_default();
+                    if sub_first.as_ref().map_or(true, |(cur_key, _)| key < *cur_key) {
+                        sub_first = Some((key, sub_path));
                     }
                 }
             }
-            if let Some(img) = sub_first {
+            if let Some((_, img)) = sub_first {
                 return Some(img.to_string_lossy().to_string());
             }
         }
@@ -597,7 +606,11 @@ async fn search_everything(
                 "es.exe".to_string()
             };
 
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+
             let result = std::process::Command::new(&cmd_path)
+                .creation_flags(CREATE_NO_WINDOW)
                 .arg("-n")
                 .arg(max_results.to_string())
                 .arg(format!("folder:{}", query))
