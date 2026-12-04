@@ -41,7 +41,7 @@ function guessImageMime(path: string): string {
  * - 通常パス: convertFileSrc を使用
  * - ZIP仮想パス: バックエンドから画像バイナリを取得して Blob URL を生成し、破棄時に revokeObjectURL で解放
  */
-export function useImageSource(path: string | null | undefined): UseImageSourceResult {
+export function useImageSource(path: string | null | undefined, retryKey = 0): UseImageSourceResult {
   const [src, setSrc] = useState<string | null>(() => {
     if (!path) return null;
     if (!isZipVirtualPath(path)) {
@@ -97,7 +97,7 @@ export function useImageSource(path: string | null | undefined): UseImageSourceR
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [path]);
+  }, [path, retryKey]);
 
   return { src, isLoading, error };
 }

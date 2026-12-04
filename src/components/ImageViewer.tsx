@@ -356,6 +356,7 @@ export function ImageViewer({
             onMouseEnter={badgeFade.handleMouseEnter}
             onMouseLeave={badgeFade.handleMouseLeave}
             onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               zoomPan.resetZoom();
@@ -374,6 +375,7 @@ export function ImageViewer({
             onMouseEnter={transformBadgeFade.handleMouseEnter}
             onMouseLeave={transformBadgeFade.handleMouseLeave}
             onMouseDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               resetTransform();
@@ -436,6 +438,7 @@ export function ImageViewer({
         <div
           className={`viewer-info pos-${pageNumberPosition}`}
           onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
           {formatViewerInfo(t, {

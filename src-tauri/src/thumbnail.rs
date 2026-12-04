@@ -1261,7 +1261,7 @@ pub fn get_or_create_thumbnail(
 
         run_deduped_thumbnail(&target, || {
             // Fast-path 1: Embedded EXIF thumbnail for JPEG
-            if ext == "jpg" || ext == "jpeg" {
+            if is_jpeg_ext(&ext) {
                 if let Some(thumb_path) = try_extract_exif_thumbnail(p, &target) {
                     return Ok(thumb_path.to_string_lossy().to_string());
                 }
