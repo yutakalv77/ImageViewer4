@@ -109,7 +109,8 @@ export function ImageViewer({
   });
 
   // Preload adjacent images in background to maximize wheel/keyboard flip rendering speed
-  useImagePreload(images, currentIndex, isOpen);
+  const preloadCount = viewMode === "spread" ? 3 : 2;
+  useImagePreload(images, currentIndex, isOpen, preloadCount);
 
   // Reset transform on image page change or when viewer closes
   useEffect(() => {
@@ -319,6 +320,7 @@ export function ImageViewer({
             data-testid="viewer-zoom-badge"
             onMouseEnter={badgeFade.handleMouseEnter}
             onMouseLeave={badgeFade.handleMouseLeave}
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               zoomPan.resetZoom();
@@ -336,6 +338,7 @@ export function ImageViewer({
             data-testid="viewer-transform-badge"
             onMouseEnter={transformBadgeFade.handleMouseEnter}
             onMouseLeave={transformBadgeFade.handleMouseLeave}
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               resetTransform();
@@ -392,6 +395,7 @@ export function ImageViewer({
       {currentItem && pageNumberPosition !== "hidden" && (
         <div
           className={`viewer-info pos-${pageNumberPosition}`}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
           {formatViewerInfo(t, {

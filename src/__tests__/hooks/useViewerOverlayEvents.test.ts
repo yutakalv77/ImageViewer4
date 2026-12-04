@@ -108,7 +108,7 @@ describe("useViewerOverlayEvents", () => {
     expect(opts.onClose).not.toHaveBeenCalled();
   });
 
-  it("マウス移動時に magnifier と zoomPan の両方のハンドラーが呼ばれること", () => {
+  it("マウス移動時に magnifier のハンドラーが呼ばれ zoomPan は重複呼び出しされないこと", () => {
     const opts = createDefaultOptions();
     const { result } = renderHook(() => useViewerOverlayEvents(opts));
 
@@ -116,7 +116,7 @@ describe("useViewerOverlayEvents", () => {
     result.current.handleMouseMove(fakeMoveEvent);
 
     expect(opts.magnifier.handleMouseMove).toHaveBeenCalledWith(fakeMoveEvent);
-    expect(opts.zoomPan.handleMouseMove).toHaveBeenCalledWith(fakeMoveEvent);
+    expect(opts.zoomPan.handleMouseMove).not.toHaveBeenCalled();
   });
 
   it("ホイール操作で onNext / onPrev が呼ばれること", () => {

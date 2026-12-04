@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { message, confirm } from "@tauri-apps/plugin-dialog";
 import { getRenamedPath, isValidFileName, getEntryNameFromPath, canTrashEntry } from "../utils/fileUtils";
 
-export function useFileOperations(loadDirectory: (path: string, skipHistory?: boolean) => Promise<void>) {
+export function useFileOperations(loadDirectory: (path: string, skipHistory?: boolean) => Promise<boolean | void>) {
   const { t } = useTranslation();
 
   const renameEntry = useCallback(async (oldPath: string, newName: string, currentPath: string): Promise<string> => {

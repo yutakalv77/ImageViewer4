@@ -20,6 +20,7 @@ let sharedWindowState: SharedWindowState = {
 };
 const stateSubscribers = new Set<(state: SharedWindowState) => void>();
 let activeSubscriberCount = 0;
+let storeEpoch = 0;
 let teardownSharedListeners: (() => void) | null = null;
 
 function notifyWindowStateSubscribers() {
@@ -41,12 +42,16 @@ function setSharedFullscreen(isFullscreen: boolean) {
 }
 
 async function syncSharedWindowState() {
+  const epochAtStart = storeEpoch;
   const appWindow = getCurrentWindow();
   try {
     const [maximized, fullscreen] = await Promise.all([
       appWindow?.isMaximized ? appWindow.isMaximized() : Promise.resolve(false),
       appWindow?.isFullscreen ? appWindow.isFullscreen() : Promise.resolve(false),
     ]);
+    if (epochAtStart !== storeEpoch || activeSubscriberCount === 0) {
+      return;
+    }
     if (
       sharedWindowState.isMaximized !== maximized ||
       sharedWindowState.isFullscreen !== fullscreen
@@ -55,6 +60,9 @@ async function syncSharedWindowState() {
       notifyWindowStateSubscribers();
     }
   } catch {
+    if (epochAtStart !== storeEpoch || activeSubscriberCount === 0) {
+      return;
+    }
     if (typeof document !== "undefined") {
       setSharedFullscreen(!!document.fullscreenElement);
     }
@@ -94,6 +102,7 @@ function ensureSharedListeners() {
 
   teardownSharedListeners = () => {
     cancelled = true;
+    storeEpoch += 1;
     if (unlistenFn) {
       unlistenFn();
       unlistenFn = undefined;

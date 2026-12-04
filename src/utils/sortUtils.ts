@@ -95,11 +95,11 @@ export function sortFavorites(
   sorted.sort((a, b) => {
     let comparison = 0;
     if (sortBy === "path") {
-      comparison = a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" });
+      comparison = numericCollator.compare(a.path, b.path);
     } else if (sortBy === "addedAt") {
       comparison = a.addedAt - b.addedAt;
       if (comparison === 0) {
-        comparison = a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" });
+        comparison = numericCollator.compare(a.path, b.path);
       }
     }
     return comparison * orderMultiplier;

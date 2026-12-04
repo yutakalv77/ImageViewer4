@@ -184,4 +184,23 @@ describe("useViewerShortcuts and processViewerKeyDown", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
     expect(actions.handleNext).toHaveBeenCalledTimes(1); // 解除後は呼ばれない
   });
+
+  it("Ctrl+R や Ctrl+Z などの修飾キー付き入力では回転やルーペが誤発火しないこと", () => {
+    const handledR = processViewerKeyDown(createFakeEvent({ key: "r", ctrlKey: true }), {
+      readingDirection: "ltr",
+      canRename: true,
+      canDelete: true,
+      actions,
+    });
+    const handledZ = processViewerKeyDown(createFakeEvent({ key: "z", ctrlKey: true }), {
+      readingDirection: "ltr",
+      canRename: true,
+      canDelete: true,
+      actions,
+    });
+    expect(handledR).toBe(false);
+    expect(handledZ).toBe(false);
+    expect(actions.transform.rotateClockwise).not.toHaveBeenCalled();
+    expect(actions.magnifier.toggleMagnifier).not.toHaveBeenCalled();
+  });
 });

@@ -71,4 +71,17 @@ describe("ContextMenu component", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("ホイール操作やウィンドウのフォーカス喪失で onClose が呼ばれること", () => {
+    const onClose = vi.fn();
+    const items: ContextMenuItem[] = [{ label: "Item", onClick: vi.fn() }];
+
+    render(<ContextMenu x={50} y={50} onClose={onClose} items={items} />);
+
+    fireEvent.wheel(window);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.blur(window);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
 });

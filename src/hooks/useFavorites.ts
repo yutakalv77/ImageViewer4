@@ -111,11 +111,21 @@ export function useFavorites(dataStoragePath: string) {
     setFavorites(newFavorites);
   }, []);
 
+  const updateFavoritePath = useCallback((oldPath: string, newPath: string) => {
+    if (!oldPath || !newPath || oldPath === newPath) return;
+    setFavorites(prev => {
+      if (!prev.some(f => f.path === oldPath)) return prev;
+      canAutoSaveRef.current = true;
+      return prev.map(f => (f.path === oldPath ? { ...f, path: newPath } : f));
+    });
+  }, []);
+
   return {
     favorites,
     isFavorite,
     toggleFavorite,
     updateAllFavorites,
+    updateFavoritePath,
     isLoaded
   };
 }

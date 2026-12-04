@@ -105,14 +105,29 @@ export function useZoomPan({
 
   const getActualScale = useCallback(
     (targetImgEl?: HTMLImageElement | null): number => {
+      const resolveFromImg = (imgEl: HTMLImageElement): number => {
+        // getBoundingClientRect().width reflects CSS rotation & fitScale, plus current zoomPan scale
+        const rect = imgEl.getBoundingClientRect();
+        const currentScale = scaleRef.current > 0 ? scaleRef.current : 1;
+        const unzoomedRenderedWidth = rect.width / currentScale;
+        // If rotated 90/270 deg, naturalHeight corresponds to rendered width
+        const isRotatedQuarter =
+          imgEl.style.transform.includes("90deg") || imgEl.style.transform.includes("270deg");
+        const naturalDisplayWidth = isRotatedQuarter ? imgEl.naturalHeight : imgEl.naturalWidth;
+        if (naturalDisplayWidth > 0 && unzoomedRenderedWidth > 0) {
+          return calculateActualSizeScale(naturalDisplayWidth, unzoomedRenderedWidth, 2.0);
+        }
+        return calculateActualSizeScale(imgEl.naturalWidth, imgEl.clientWidth, 2.0);
+      };
+
       if (targetImgEl && targetImgEl.naturalWidth > 0 && targetImgEl.clientWidth > 0) {
-        return calculateActualSizeScale(targetImgEl.naturalWidth, targetImgEl.clientWidth, 2.0);
+        return resolveFromImg(targetImgEl);
       }
       const container = containerRef.current;
       if (!container) return 2.0;
       const imgEl = container.querySelector<HTMLImageElement>("img.viewer-image");
       if (imgEl) {
-        return calculateActualSizeScale(imgEl.naturalWidth, imgEl.clientWidth, 2.0);
+        return resolveFromImg(imgEl);
       }
       return 2.0;
     },
@@ -177,28 +192,28 @@ export function useZoomPan({
         y: e.clientY - rect.top,
       };
 
-      const result = calculateWheelZoom(scale, offset, cursorPos, containerSize, e.deltaY);
+      const result = calculateWheelZoom(scaleRef.current, offsetRef.current, cursorPos, containerSize, e.deltaY);
       setScale(result.scale);
       setOffset(result.offset);
       return true;
     },
-    [enabled, scale, offset, containerRef, getContainerSize]
+    [enabled, containerRef, getContainerSize]
   );
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!enabled || scale <= 1.01 || e.button !== 0) {
+      if (!enabled || scaleRef.current <= 1.01 || e.button !== 0) {
         return;
       }
 
       e.preventDefault();
       dragStartRef.current = { x: e.clientX, y: e.clientY };
-      initialOffsetRef.current = { ...offset };
+      initialOffsetRef.current = { ...offsetRef.current };
       hasDraggedRef.current = false;
       setHasDragged(false);
       setIsDragging(true);
     },
-    [enabled, scale, offset]
+    [enabled]
   );
 
   const handleMouseMove = useCallback(
@@ -279,7 +294,7 @@ export function useZoomPan({
       e.preventDefault();
       e.stopPropagation();
 
-      if (scale > 1.05) {
+      if (scaleRef.current > 1.05) {
         // Reset to fit
         resetZoom();
       } else {
@@ -299,7 +314,7 @@ export function useZoomPan({
         setActualSize(cursorRelCenter, targetImg);
       }
     },
-    [enabled, scale, containerRef, getContainerSize, resetZoom, setActualSize]
+    [enabled, containerRef, getContainerSize, resetZoom, setActualSize]
   );
 
   const clearHasDragged = useCallback(() => {

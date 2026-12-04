@@ -198,6 +198,13 @@ fn format_label_from_reader(format_type: Option<image::ImageFormat>, path: &Path
     }
 }
 
+fn inspect_image_header(
+    reader: image::io::Reader<impl std::io::BufRead + std::io::Seek>,
+) -> Result<(u32, u32, u32), image::ImageError> {
+    let (w, h) = reader.into_dimensions()?;
+    Ok((w, h, 24))
+}
+
 #[tauri::command]
 async fn get_image_info(path: String, calculate_colors: bool) -> Result<ImageInfo, String> {
     tauri::async_runtime::spawn_blocking(move || get_image_info_sync(path, calculate_colors))
@@ -226,8 +233,8 @@ fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo
                     Some(count_unique_colors(&img)),
                 )
             } else {
-                match reader.into_dimensions() {
-                    Ok((w, h)) => (w, h, 24, None),
+                match inspect_image_header(reader) {
+                    Ok((w, h, bpp)) => (w, h, bpp, None),
                     Err(_) => {
                         let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
                         (
@@ -289,8 +296,8 @@ fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo
         let bits = img.color().bits_per_pixel() as u32;
         (w, h, bits, Some(count_unique_colors(&img)))
     } else {
-        match img_reader.into_dimensions() {
-            Ok((w, h)) => (w, h, 24, None),
+        match inspect_image_header(img_reader) {
+            Ok((w, h, bits)) => (w, h, bits, None),
             Err(_) => {
                 let fallback_reader = image::io::Reader::open(p)
                     .map_err(|e| e.to_string())?
@@ -477,7 +484,8 @@ fn search_recursive(
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or_else(|_| path.is_dir());
+            if is_dir {
                 let name = path.file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default();

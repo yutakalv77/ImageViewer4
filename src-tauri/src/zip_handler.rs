@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::fs::File;
-use std::io::Read;
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use crate::EntryItem;
@@ -330,7 +330,7 @@ pub fn list_zip_entries(
     cache_dir: Option<&Path>,
 ) -> Result<Vec<EntryItem>, String> {
     let file = File::open(zip_path).map_err(|e| format!("Failed to open ZIP file: {}", e))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
+    let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
 
     let prefix = if sub_dir.is_empty() {
         String::new()
@@ -473,7 +473,7 @@ pub fn list_zip_entries(
 /// Reads the raw uncompressed bytes of a specific image inside a ZIP file.
 pub fn read_zip_entry_bytes(zip_path: &Path, inner_path: &str) -> Result<(Vec<u8>, &'static str), String> {
     let file = File::open(zip_path).map_err(|e| format!("Failed to open ZIP file: {}", e))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
+    let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
 
     let normalized_inner = inner_path.trim_matches(['/', '\\']).replace('\\', "/");
     let entry_idx = find_or_build_entry_index(zip_path, &mut archive, &normalized_inner).ok_or_else(|| {
@@ -493,7 +493,7 @@ pub fn read_zip_entry_bytes(zip_path: &Path, inner_path: &str) -> Result<(Vec<u8
 /// Finds and reads the first image in the ZIP file (used as the cover thumbnail).
 pub fn read_first_image_bytes(zip_path: &Path) -> Result<(Vec<u8>, String, &'static str), String> {
     let file = File::open(zip_path).map_err(|e| format!("Failed to open ZIP file: {}", e))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
+    let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| format!("Invalid ZIP archive: {}", e))?;
 
     let mut image_candidates: Vec<(usize, String)> = Vec::new();
     for i in 0..archive.len() {
