@@ -78,6 +78,10 @@ export function useZoomPan({
   scaleRef.current = scale;
   const offsetRef = useRef(offset);
   offsetRef.current = offset;
+  const isDraggingRef = useRef(isDragging);
+  isDraggingRef.current = isDragging;
+  const getContainerSizeRef = useRef(getContainerSize);
+  getContainerSizeRef.current = getContainerSize;
 
   const resetZoom = useCallback(() => {
     setScale(FIT_ZOOM_SCALE);
@@ -226,7 +230,7 @@ export function useZoomPan({
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!isDragging) return;
+      if (!isDraggingRef.current) return;
 
       const currentPos = { x: e.clientX, y: e.clientY };
       if (!hasDraggedRef.current && isDragThresholdExceeded(dragStartRef.current, currentPos)) {
@@ -242,20 +246,20 @@ export function useZoomPan({
         y: initialOffsetRef.current.y + dy,
       };
 
-      const containerSize = getContainerSize();
-      const clamped = clampOffset(rawOffset, scale, containerSize);
+      const containerSize = getContainerSizeRef.current();
+      const clamped = clampOffset(rawOffset, scaleRef.current, containerSize);
       setOffset(clamped);
     },
-    [isDragging, scale, getContainerSize]
+    []
   );
 
   const handleMouseUp = useCallback(
     (_e?: React.MouseEvent<HTMLDivElement> | MouseEvent) => {
-      if (isDragging) {
+      if (isDraggingRef.current) {
         setIsDragging(false);
       }
     },
-    [isDragging]
+    []
   );
 
   // Track pointer movement and release on window while dragging so leaving the window/header doesn't stick
