@@ -209,8 +209,15 @@ export function useSettings() {
 
         let currentConfig: Record<string, unknown> = {};
         if (await exists(configPath)) {
-          const content = await readTextFile(configPath);
-          currentConfig = JSON.parse(content);
+          try {
+            const content = await readTextFile(configPath);
+            const parsed = JSON.parse(content);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              currentConfig = parsed;
+            }
+          } catch (parseErr) {
+            console.error("Failed to parse existing config.json, overwriting with current settings:", parseErr);
+          }
         }
 
         const newConfig = isLoadedRef.current

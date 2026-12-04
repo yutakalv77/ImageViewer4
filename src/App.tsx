@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { openPath } from "@tauri-apps/plugin-opener";
@@ -92,15 +92,19 @@ function App() {
     };
   }, []);
 
+  const stopTimerRef = useRef<() => void>(() => {});
+
   const closeViewer = useCallback(async () => {
-    stopTimer();
+    stopTimerRef.current();
+    setViewerState({ isOpen: false, currentIndex: -1 });
     try {
       const win = getCurrentWindow();
-      if (await win.isFullscreen()) await win.setFullscreen(false);
+      if (win.isFullscreen && win.setFullscreen && await win.isFullscreen()) {
+        await win.setFullscreen(false);
+      }
     } catch (e) {
       console.error("Failed to reset fullscreen on close:", e);
     }
-    setViewerState({ isOpen: false, currentIndex: -1 });
   }, [setViewerState]);
 
   // Explicit navigation handlers that ensure viewer is closed
@@ -141,6 +145,7 @@ function App() {
       }));
     }
   );
+  stopTimerRef.current = stopTimer;
 
   // Auto-sync viewer state when images list changes
   useEffect(() => {

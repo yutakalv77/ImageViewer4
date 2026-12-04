@@ -139,11 +139,12 @@ export function ImageViewer({
   }, [registerZoomControls, isOpen, zoomPan.toggleActualSize, zoomPan.resetZoom, zoomPan.isZoomed]);
 
   // Auto-close magnifier when viewer closes
+  const { setMagnifierActive } = magnifier;
   useEffect(() => {
     if (!isOpen) {
-      magnifier.setMagnifierActive(false);
+      setMagnifierActive(false);
     }
-  }, [isOpen, magnifier]);
+  }, [isOpen, setMagnifierActive]);
 
   // Auto-close viewer if images array becomes empty while open
   useEffect(() => {
@@ -182,6 +183,7 @@ export function ImageViewer({
   const canRename = !!onRenameImage && !!currentItem && !isZipVirtualPath(currentItem.path);
   const canDelete = !!onDeleteImage && !!currentItem && !isZipVirtualPath(currentItem.path);
 
+  const { resetZoom } = zoomPan;
   const handleDelete = useCallback(async () => {
     if (!canDelete || !currentItem || !onDeleteImage) return;
     setContextMenu(null);
@@ -193,7 +195,7 @@ export function ImageViewer({
     if (!success) return;
 
     resetTransform();
-    zoomPan.resetZoom();
+    resetZoom();
 
     const navResult = getPostDeleteNavigation(currentIdx, currentTotal);
     if (navResult.shouldClose) {
@@ -201,9 +203,41 @@ export function ImageViewer({
     } else {
       onNavigate(navResult.nextIndex);
     }
-  }, [canDelete, currentItem, onDeleteImage, images.length, currentIndex, onClose, onNavigate, resetTransform, zoomPan]);
+  }, [canDelete, currentItem, onDeleteImage, images.length, currentIndex, onClose, onNavigate, resetTransform, resetZoom]);
 
   const handleOpenRename = useCallback(() => setIsRenameOpen(true), []);
+
+  const magnifierShortcutActions = useMemo(() => ({
+    isMagnifierActive: magnifier.isMagnifierActive,
+    toggleMagnifier: magnifier.toggleMagnifier,
+    setMagnifierActive: magnifier.setMagnifierActive,
+    zoomIn: magnifier.zoomIn,
+    zoomOut: magnifier.zoomOut,
+    increaseLensSize: magnifier.increaseLensSize,
+    decreaseLensSize: magnifier.decreaseLensSize,
+  }), [
+    magnifier.isMagnifierActive,
+    magnifier.toggleMagnifier,
+    magnifier.setMagnifierActive,
+    magnifier.zoomIn,
+    magnifier.zoomOut,
+    magnifier.increaseLensSize,
+    magnifier.decreaseLensSize,
+  ]);
+
+  const zoomPanShortcutActions = useMemo(() => ({
+    isZoomed: zoomPan.isZoomed,
+    resetZoom: zoomPan.resetZoom,
+    toggleActualSize: zoomPan.toggleActualSize,
+    zoomIn: zoomPan.zoomIn,
+    zoomOut: zoomPan.zoomOut,
+  }), [
+    zoomPan.isZoomed,
+    zoomPan.resetZoom,
+    zoomPan.toggleActualSize,
+    zoomPan.zoomIn,
+    zoomPan.zoomOut,
+  ]);
 
   const shortcutActions = useMemo(() => ({
     handleNext,
@@ -211,8 +245,8 @@ export function ImageViewer({
     onOpenRename: handleOpenRename,
     onDelete: handleDelete,
     onClose,
-    magnifier,
-    zoomPan,
+    magnifier: magnifierShortcutActions,
+    zoomPan: zoomPanShortcutActions,
     transform: {
       isTransformed,
       resetTransform,
@@ -227,8 +261,8 @@ export function ImageViewer({
     handleOpenRename,
     handleDelete,
     onClose,
-    magnifier,
-    zoomPan,
+    magnifierShortcutActions,
+    zoomPanShortcutActions,
     isTransformed,
     resetTransform,
     rotateClockwise,

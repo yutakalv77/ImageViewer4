@@ -113,10 +113,13 @@ export function useGalleryNavigation(
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const scrollToIndexRef = useRef(options?.scrollToIndex);
+  scrollToIndexRef.current = options?.scrollToIndex;
+
   useEffect(() => {
     if (selectedIndex >= 0) {
-      if (options?.scrollToIndex) {
-        options.scrollToIndex(selectedIndex);
+      if (scrollToIndexRef.current) {
+        scrollToIndexRef.current(selectedIndex);
       } else if (galleryRef.current && galleryRef.current.children[selectedIndex]) {
         const selectedEl = galleryRef.current.children[selectedIndex] as HTMLElement;
         if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
@@ -124,7 +127,7 @@ export function useGalleryNavigation(
         }
       }
     }
-  }, [selectedIndex, options?.scrollToIndex]);
+  }, [selectedIndex]);
 
   return {
     selectedIndex,

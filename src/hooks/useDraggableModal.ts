@@ -41,6 +41,9 @@ export function useDraggableModal({
     }
     if (!isOpen) {
       setIsInitialized(false);
+      isDragging.current = false;
+      isResizing.current = null;
+      setIsActivePointerOp(false);
     }
   }, [isOpen, isInitialized, size.w, size.h]);
 

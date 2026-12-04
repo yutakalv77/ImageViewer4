@@ -106,13 +106,18 @@ export function useAppEvents(handlers: AppEventHandlers, state: AppState) {
         if (document.querySelector(".settings-overlay, .settings-window-overlay, .image-info-overlay, .rename-modal-overlay, .modal-overlay, .menu-dropdown, .context-menu")) {
           return;
         }
-        if (e.key.toLowerCase() === "f") {
-          const win = getCurrentWindow();
-          const isFull = await win.isFullscreen();
-          await win.setFullscreen(!isFull);
+        const hasModifier = e.ctrlKey || e.altKey || e.metaKey;
+        if (!hasModifier && e.key.toLowerCase() === "f") {
+          try {
+            const win = getCurrentWindow();
+            if (win.isFullscreen && win.setFullscreen) {
+              const isFull = await win.isFullscreen();
+              await win.setFullscreen(!isFull);
+            }
+          } catch {}
         } else if (e.key === "Backspace") {
           currentHandlers.closeViewer();
-        } else if (e.key.toLowerCase() === "m") {
+        } else if (!hasModifier && e.key.toLowerCase() === "m") {
           currentHandlers.onUpdateViewMode(currentState.viewMode === "single" ? "spread" : "single");
         }
       } else {

@@ -56,7 +56,7 @@ export function useFavorites(dataStoragePath: string) {
           const data = JSON.parse(content);
           skipNextSaveRef.current = true;
           canAutoSaveRef.current = true;
-          setFavorites(data);
+          setFavorites(Array.isArray(data) ? data : []);
         } else if (!cancelled) {
           skipNextSaveRef.current = true;
           canAutoSaveRef.current = true;
