@@ -43,7 +43,8 @@ function App() {
   
   const {
     currentPath, images, loading, error, loadDirectory,
-    history, recordHistory, isHistoryLoaded, displayEntries, isFavorite, toggleFavorite,
+    history, recordHistory, isHistoryLoaded, displayEntries,
+    isFavorite, toggleFavorite, favoriteFilter, setFavoriteFilter,
     canGoBack, canGoForward, goBack, goForward, goUp, openFolderDialog,
     scrollTarget, saveScrollPosition, renameEntry, trashEntry,
     searchScope, toggleSearchScope, executeSearch
@@ -60,12 +61,23 @@ function App() {
   const {
     viewerState, setViewerState, persistentError, setPersistentError,
     selectedInfoPath, setSelectedInfoPath,
+    pendingImagePath, setPendingImagePath,
     isSettingsOpen, setIsSettingsOpen, isFavoritesOpen, setIsFavoritesOpen,
     isIntervalDialogOpen, setIsIntervalDialogOpen
   } = useUIContext();
 
   const [isStarted, setIsStarted] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  // Open pending image requested from FavoritesModal after directory loads
+  useEffect(() => {
+    if (!pendingImagePath || loading) return;
+    const idx = images.findIndex((img) => img.path === pendingImagePath);
+    if (idx !== -1) {
+      setViewerState({ isOpen: true, currentIndex: idx });
+    }
+    setPendingImagePath(null);
+  }, [pendingImagePath, loading, images, setViewerState, setPendingImagePath]);
 
   // Background thumbnail generation for current directory entries
   useBackgroundThumbnails({
@@ -353,6 +365,8 @@ function App() {
           onUpdateBackground={updateBackground}
           onShowInfo={setSelectedInfoPath}
           onUpdateThumbnailSize={updateThumbnailSize}
+          favoriteFilter={favoriteFilter}
+          onChangeFavoriteFilter={setFavoriteFilter}
         />
       </ErrorBoundary>
 
@@ -371,6 +385,8 @@ function App() {
           onManualInteraction={stopTimer}
           onRenameImage={handleRenameEntry}
           onDeleteImage={handleDeleteEntry}
+          isFavorite={isFavorite}
+          onToggleFavorite={toggleFavorite}
         />
 
       </ErrorBoundary>

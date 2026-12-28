@@ -7,6 +7,7 @@ const mockUpdateAllFavorites = vi.fn();
 const mockLoadDirectory = vi.fn();
 const mockSetIsFavoritesOpen = vi.fn();
 const mockSetViewerState = vi.fn();
+const mockSetPendingImagePath = vi.fn();
 
 const initialFavorites: FavoriteEntry[] = [
   { path: "C:/images/pic2.jpg", addedAt: 1000 },
@@ -24,6 +25,7 @@ let mockUIContext = {
   isFavoritesOpen: true,
   setIsFavoritesOpen: mockSetIsFavoritesOpen,
   setViewerState: mockSetViewerState,
+  setPendingImagePath: mockSetPendingImagePath,
 };
 
 vi.mock("../../context/FileSystemContext", () => ({
@@ -46,6 +48,7 @@ describe("useFavoritesModal", () => {
       isFavoritesOpen: true,
       setIsFavoritesOpen: mockSetIsFavoritesOpen,
       setViewerState: mockSetViewerState,
+      setPendingImagePath: mockSetPendingImagePath,
     };
   });
 
@@ -158,5 +161,56 @@ describe("useFavoritesModal", () => {
     });
 
     expect(mockSetIsFavoritesOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("画像お気に入りをonNavigateで開くと、親フォルダを読み込みpendingImagePathをセットすること", async () => {
+    mockLoadDirectory.mockResolvedValueOnce(true);
+    mockFileSystemContext = {
+      favorites: [
+        { path: "C:/images/folderA", addedAt: 1000, type: "folder" },
+        { path: "C:/images/pic1.jpg", addedAt: 2000, type: "image" },
+      ],
+      updateAllFavorites: mockUpdateAllFavorites,
+      loadDirectory: mockLoadDirectory,
+    };
+
+    const { result } = renderHook(() => useFavoritesModal());
+
+    await act(async () => {
+      await result.current.onNavigate({ path: "C:/images/pic1.jpg", addedAt: 2000, type: "image" });
+    });
+
+    expect(mockLoadDirectory).toHaveBeenCalledWith("C:/images");
+    expect(mockSetPendingImagePath).toHaveBeenCalledWith("C:/images/pic1.jpg");
+    expect(mockSetIsFavoritesOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("setFilterでフォルダ・画像の絞り込みができ、OK時は全件が保存されること", () => {
+    mockFileSystemContext = {
+      favorites: [
+        { path: "C:/images/folderA", addedAt: 1000, type: "folder" },
+        { path: "C:/images/pic1.jpg", addedAt: 2000, type: "image" },
+      ],
+      updateAllFavorites: mockUpdateAllFavorites,
+      loadDirectory: mockLoadDirectory,
+    };
+
+    const { result } = renderHook(() => useFavoritesModal());
+
+    act(() => {
+      result.current.setFilter("image");
+    });
+
+    expect(result.current.favorites).toHaveLength(1);
+    expect(result.current.favorites[0].path).toBe("C:/images/pic1.jpg");
+
+    act(() => {
+      result.current.onOk();
+    });
+
+    expect(mockUpdateAllFavorites).toHaveBeenCalledWith([
+      { path: "C:/images/folderA", addedAt: 1000, type: "folder" },
+      { path: "C:/images/pic1.jpg", addedAt: 2000, type: "image" },
+    ]);
   });
 });

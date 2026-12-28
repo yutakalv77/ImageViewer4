@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useCallback } from "react";
+import React, { createContext, useContext, useMemo, useCallback, useState } from "react";
 import { useFileSystem } from "../hooks/useFileSystem";
 import { useHistory } from "../hooks/useHistory";
 import { useFavorites } from "../hooks/useFavorites";
@@ -6,8 +6,9 @@ import { useFileOperations } from "../hooks/useFileOperations";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { useSettingsContext } from "./SettingsContext";
-import { EntryItem } from "../types";
+import { EntryItem, FavoriteFilter } from "../types";
 import { VIRTUAL_PATH_FAVORITES, convertFavoriteToEntry } from "../utils/pathUtils";
+import { filterFavorites } from "../utils/favoriteUtils";
 import { sortEntries } from "../utils/sortUtils";
 
 type FileSystemContextType = ReturnType<typeof useFileSystem> & {
@@ -15,6 +16,8 @@ type FileSystemContextType = ReturnType<typeof useFileSystem> & {
   recordHistory: ReturnType<typeof useHistory>["recordHistory"];
   isHistoryLoaded: boolean;
   favorites: ReturnType<typeof useFavorites>["favorites"];
+  favoriteFilter: FavoriteFilter;
+  setFavoriteFilter: React.Dispatch<React.SetStateAction<FavoriteFilter>>;
   isFavorite: ReturnType<typeof useFavorites>["isFavorite"];
   toggleFavorite: ReturnType<typeof useFavorites>["toggleFavorite"];
   updateAllFavorites: ReturnType<typeof useFavorites>["updateAllFavorites"];
@@ -33,6 +36,7 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const fs = useFileSystem();
   const { history, recordHistory, isLoaded: isHistoryLoaded } = useHistory(dataStoragePath, historyRetentionDays);
   const { favorites, isFavorite, toggleFavorite, updateAllFavorites, updateFavoritePath } = useFavorites(dataStoragePath);
+  const [favoriteFilter, setFavoriteFilter] = useState<FavoriteFilter>("all");
   const { renameEntry, trashEntry } = useFileOperations(fs.loadDirectory);
 
   const handleRenameEntry = useCallback(async (oldPath: string, newName: string, currentPath: string) => {
@@ -76,8 +80,15 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const sortedFavoriteEntries = useMemo(
-    () => (isFavoritesView ? sortEntries(favorites.map(convertFavoriteToEntry), sortBy, sortOrder) : []),
-    [isFavoritesView, favorites, sortBy, sortOrder]
+    () =>
+      isFavoritesView
+        ? sortEntries(
+            filterFavorites(favorites, favoriteFilter).map(convertFavoriteToEntry),
+            sortBy,
+            sortOrder
+          )
+        : [],
+    [isFavoritesView, favorites, favoriteFilter, sortBy, sortOrder]
   );
 
   const displayEntries = isFavoritesView ? sortedFavoriteEntries : sortedPhysicalEntries;
@@ -91,6 +102,8 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     recordHistory,
     isHistoryLoaded,
     favorites,
+    favoriteFilter,
+    setFavoriteFilter,
     isFavorite,
     toggleFavorite,
     updateAllFavorites,
@@ -105,6 +118,8 @@ export const FileSystemProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     recordHistory,
     isHistoryLoaded,
     favorites,
+    favoriteFilter,
+    setFavoriteFilter,
     isFavorite,
     toggleFavorite,
     updateAllFavorites,

@@ -1,4 +1,5 @@
 import { FavoriteEntry, EntryItem } from "../types";
+import { resolveFavoriteType } from "./favoriteUtils";
 
 /**
  * Utility for handling paths (both physical and virtual)
@@ -44,10 +45,12 @@ export function getVirtualPathLabel(path: string, t: (key: string) => string): s
 }
 
 export function convertFavoriteToEntry(fav: FavoriteEntry): EntryItem {
+  const type = resolveFavoriteType(fav);
   return {
     path: fav.path,
     name: fav.path.split(/[\\/]/).pop() || fav.path,
-    is_dir: true,
+    is_dir: type === "folder",
+    is_archive: false,
     thumbnail_path: null
   };
 }

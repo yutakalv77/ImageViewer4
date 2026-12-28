@@ -8,7 +8,7 @@ import {
   getPostDeleteNavigation,
   DEFAULT_PAGE_NUMBER_POSITION,
 } from "../utils/viewerUtils";
-import { EntryItem, PageNumberPosition } from "../types";
+import { EntryItem, FavoriteType, PageNumberPosition } from "../types";
 import { ContextMenu } from "./ContextMenu";
 import { ViewerImageItem } from "./ViewerImageItem";
 import { RenameModal } from "./RenameModal";
@@ -41,6 +41,8 @@ interface ImageViewerProps {
   onManualInteraction: () => void;
   onRenameImage?: (oldPath: string, newName: string) => Promise<void>;
   onDeleteImage?: (path: string) => Promise<boolean>;
+  isFavorite?: (path: string) => boolean;
+  onToggleFavorite?: (path: string, type?: FavoriteType) => void;
 }
 
 export function ImageViewer({
@@ -57,6 +59,8 @@ export function ImageViewer({
   onManualInteraction,
   onRenameImage,
   onDeleteImage,
+  isFavorite,
+  onToggleFavorite,
 }: ImageViewerProps) {
   const { t } = useTranslation();
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -305,12 +309,22 @@ export function ImageViewer({
 
   if (!isOpen || !images || images.length === 0 || currentIndex < 0) return null;
 
+  const isCurrentFavorite =
+    currentItem && isFavorite ? isFavorite(currentItem.path) : false;
+  const canToggleFavorite =
+    Boolean(onToggleFavorite && currentItem && !isZipVirtualPath(currentItem.path));
+
   const menuItems = contextMenu
     ? createViewerContextMenuItems({
         currentItem,
         t,
         canRename,
         canDelete,
+        isFavorite: isCurrentFavorite,
+        onToggleFavorite:
+          canToggleFavorite && currentItem && onToggleFavorite
+            ? () => onToggleFavorite(currentItem.path, "image")
+            : undefined,
         isZoomed: zoomPan.isZoomed,
         isTransformed,
         onShowInfo,
@@ -347,6 +361,32 @@ export function ImageViewer({
       <div className="direction-indicator" title={t("common.reading_direction")}>
         {readingDirection === "rtl" ? "⇦" : "⇨"}
       </div>
+
+      {canToggleFavorite && currentItem && onToggleFavorite && (
+        <button
+          type="button"
+          className={`viewer-favorite-btn ${isCurrentFavorite ? "is-active" : ""}`}
+          data-testid="viewer-favorite-btn"
+          aria-label={
+            isCurrentFavorite
+              ? t("context_menu.fav_remove", { defaultValue: "お気に入りから削除" })
+              : t("context_menu.fav_add", { defaultValue: "お気に入りに追加" })
+          }
+          title={
+            isCurrentFavorite
+              ? t("context_menu.fav_remove", { defaultValue: "お気に入りから削除" })
+              : t("context_menu.fav_add", { defaultValue: "お気に入りに追加" })
+          }
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(currentItem.path, "image");
+          }}
+        >
+          {isCurrentFavorite ? "⭐" : "☆"}
+        </button>
+      )}
 
       <div className="viewer-badges-container">
         {badgeFade.isVisible && (

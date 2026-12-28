@@ -94,4 +94,30 @@ describe("viewerContextMenu", () => {
     actualSizeItem?.onClick?.();
     expect(onActualSize).toHaveBeenCalled();
   });
+
+  it("物理画像で onToggleFavorite が渡された場合、お気に入り追加/削除項目が含まれること", () => {
+    const onToggleFavorite = vi.fn();
+    const addItems = createViewerContextMenuItems({
+      ...defaultOptions,
+      isFavorite: false,
+      onToggleFavorite,
+    });
+    expect(addItems.some((item) => item.label === "お気に入りに追加")).toBe(true);
+
+    const removeItems = createViewerContextMenuItems({
+      ...defaultOptions,
+      isFavorite: true,
+      onToggleFavorite,
+    });
+    expect(removeItems.some((item) => item.label === "お気に入りから削除")).toBe(true);
+  });
+
+  it("ZIP内仮想画像の場合、onToggleFavorite が渡されてもお気に入り項目が含まれないこと", () => {
+    const items = createViewerContextMenuItems({
+      ...defaultOptions,
+      currentItem: { ...dummyItem, path: "C:/images/archive.zip::test.jpg" },
+      onToggleFavorite: vi.fn(),
+    });
+    expect(items.some((item) => item.label === "お気に入りに追加")).toBe(false);
+  });
 });

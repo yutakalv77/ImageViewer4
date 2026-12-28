@@ -6,6 +6,12 @@
   justify-content: center;
 }
 
+.gallery-favorites-toolbar {
+  display: flex;
+  justify-content: center;
+  padding: 12px 20px 0;
+}
+
 .loading-overlay {
   position: absolute;
   top: 0;

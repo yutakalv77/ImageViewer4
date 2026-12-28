@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { readTextFile, writeTextFile, exists, mkdir } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
-import { FavoriteEntry } from "../types";
+import { FavoriteEntry, FavoriteType } from "../types";
+import { inferFavoriteTypeFromPath } from "../utils/favoriteUtils";
 
 export function useFavorites(dataStoragePath: string) {
   const [favorites, setFavorites] = useState<FavoriteEntry[]>([]);
@@ -93,14 +94,15 @@ export function useFavorites(dataStoragePath: string) {
     saveFavorites(favorites, dataStoragePath);
   }, [favorites, isLoaded, dataStoragePath, saveFavorites]);
 
-  const toggleFavorite = useCallback((path: string) => {
+  const toggleFavorite = useCallback((path: string, type?: FavoriteType) => {
     canAutoSaveRef.current = true;
+    const resolvedType = type ?? inferFavoriteTypeFromPath(path);
     setFavorites(prev => {
       const isFav = prev.some(f => f.path === path);
       if (isFav) {
         return prev.filter(f => f.path !== path);
       } else {
-        return [...prev, { path, addedAt: Date.now() }];
+        return [...prev, { path, addedAt: Date.now(), type: resolvedType }];
       }
     });
   }, []);

@@ -128,6 +128,10 @@
     "title": "Manage Favorites",
     "label": "Favorites",
     "empty": "No favorites registered",
+    "empty_filtered": "No matching favorites",
+    "filter_all": "All",
+    "filter_folder": "Folders",
+    "filter_image": "Images",
     "reveal_hint": "Navigate to this folder",
     "view_as_gallery": "View as Gallery",
     "show_list": "Manage as List (Sub-window)"

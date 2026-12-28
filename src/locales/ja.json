@@ -128,6 +128,10 @@
     "title": "お気に入り管理",
     "label": "お気に入り",
     "empty": "お気に入りは登録されていません",
+    "empty_filtered": "該当するお気に入りはありません",
+    "filter_all": "すべて",
+    "filter_folder": "フォルダ",
+    "filter_image": "画像",
     "reveal_hint": "このフォルダへ移動",
     "view_as_gallery": "ギャラリー形式で表示",
     "show_list": "リストで表示 (サブウィンドウ)"

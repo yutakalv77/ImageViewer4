@@ -2,9 +2,10 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { EntryItem } from "../types";
+import { EntryItem, FavoriteFilter, FavoriteType } from "../types";
 import { ScrollTarget } from "../hooks/useScrollManager";
 import { EntryCard } from "./EntryCard";
+import { FavoriteFilterBar } from "./FavoriteFilterBar";
 import "./Gallery.css";
 import { ContextMenu } from "./ContextMenu";
 import { useGalleryNavigation } from "../hooks/useGalleryNavigation";
@@ -15,7 +16,13 @@ import {
   DEFAULT_GRID_PADDING,
 } from "../constants";
 import { calculateOverscanRows } from "../utils/virtualGridUtils";
-import { isZipVirtualPath, parseZipPath, findEntryIndexByPath } from "../utils/pathUtils";
+import {
+  isZipVirtualPath,
+  parseZipPath,
+  findEntryIndexByPath,
+  VIRTUAL_PATH_FAVORITES,
+} from "../utils/pathUtils";
+import { isSupportedFavoriteEntry } from "../utils/favoriteUtils";
 
 
 interface GalleryProps {
@@ -31,10 +38,12 @@ interface GalleryProps {
   onRenameEntry: (oldPath: string, newName: string) => Promise<string | void>;
   onDeleteEntry?: (path: string) => Promise<boolean | void>;
 
-  onToggleFavorite: (path: string) => void;
+  onToggleFavorite: (path: string, type?: FavoriteType) => void;
   onUpdateBackground: (updates: { path: string }) => void;
   onShowInfo: (path: string) => void;
   onUpdateThumbnailSize: (delta: number) => void;
+  favoriteFilter?: FavoriteFilter;
+  onChangeFavoriteFilter?: (filter: FavoriteFilter) => void;
 }
 
 export const Gallery = React.memo(function Gallery({ 
@@ -52,7 +61,9 @@ export const Gallery = React.memo(function Gallery({
   onToggleFavorite,
   onUpdateBackground,
   onShowInfo,
-  onUpdateThumbnailSize
+  onUpdateThumbnailSize,
+  favoriteFilter = "all",
+  onChangeFavoriteFilter,
 }: GalleryProps) {
   const { t } = useTranslation();
   const mainContentRef = useRef<HTMLDivElement>(null);
@@ -289,14 +300,15 @@ export const Gallery = React.memo(function Gallery({
 
   const isZipVirtual = contextMenu ? isZipVirtualPath(contextMenu.entry.path) : false;
   const isImageEntry = contextMenu ? !contextMenu.entry.is_dir && !contextMenu.entry.is_archive : false;
+  const canFavorite = contextMenu ? isSupportedFavoriteEntry(contextMenu.entry, isZipVirtual) : false;
 
   const menuItems = contextMenu ? [
     { label: t('context_menu.reveal'), onClick: () => handleReveal(contextMenu.entry.path) },
     { label: t('context_menu.copy_path'), onClick: () => copyToClipboard(contextMenu.entry.path) },
-    { 
-      label: isFavorite(contextMenu.entry.path) ? t('context_menu.fav_remove') : t('context_menu.fav_add'), 
-      onClick: () => onToggleFavorite(contextMenu.entry.path) 
-    },
+    ...(canFavorite ? [{
+      label: isFavorite(contextMenu.entry.path) ? t('context_menu.fav_remove') : t('context_menu.fav_add'),
+      onClick: () => onToggleFavorite(contextMenu.entry.path, contextMenu.entry.is_dir ? "folder" : "image")
+    }] : []),
     ...(isImageEntry ? [
       { label: t('context_menu.set_bg'), onClick: () => onUpdateBackground({ path: contextMenu.entry.path }) },
       { label: t('context_menu.show_info'), onClick: () => onShowInfo(contextMenu.entry.path) }
@@ -340,6 +352,12 @@ export const Gallery = React.memo(function Gallery({
         <div className="loading-overlay">
           <div className="spinner"></div>
           <p>{t('common.loading')}</p>
+        </div>
+      )}
+
+      {currentPath === VIRTUAL_PATH_FAVORITES && onChangeFavoriteFilter && (
+        <div className="gallery-favorites-toolbar">
+          <FavoriteFilterBar value={favoriteFilter} onChange={onChangeFavoriteFilter} />
         </div>
       )}
 

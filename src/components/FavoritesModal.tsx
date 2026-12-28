@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next";
 import { FavoriteSortKey, SortOrder } from "../types";
 import { SettingButton } from "./settings/primitives";
 import { ModalWindow } from "./ModalWindow";
+import { FavoriteFilterBar } from "./FavoriteFilterBar";
 import { useFavoritesModal } from "../hooks/useFavoritesModal";
 import { formatDate } from "../utils/formatUtils";
+import { resolveFavoriteType } from "../utils/favoriteUtils";
 import "./FavoritesModal.css";
 
 const MODAL_INITIAL_SIZE = { w: 800, h: 600 };
@@ -65,6 +67,9 @@ export function FavoritesModal() {
   const {
     isOpen,
     favorites,
+    totalCount,
+    filter,
+    setFilter,
     sortKey,
     sortOrder,
     onSort,
@@ -95,6 +100,11 @@ export function FavoritesModal() {
     >
       <div className="settings-body">
         <div className="favorites-list-container">
+          {totalCount > 0 && (
+            <div className="favorites-modal-toolbar">
+              <FavoriteFilterBar value={filter} onChange={setFilter} />
+            </div>
+          )}
           {favorites.length > 0 ? (
             <table className="favorites-table">
               <thead>
@@ -117,32 +127,40 @@ export function FavoritesModal() {
                 </tr>
               </thead>
               <tbody>
-                {favorites.map((fav) => (
-                  <tr key={fav.path}>
-                    <td className="fav-path" title={fav.path}>
-                      {fav.path}
-                    </td>
-                    <td className="fav-date">{formatDate(fav.addedAt)}</td>
-                    <td className="fav-actions">
-                      <button
-                        className="fav-show-btn"
-                        onClick={() => onNavigate(fav.path)}
-                      >
-                        {t("common.show")}
-                      </button>
-                      <button
-                        className="fav-remove-btn"
-                        onClick={() => onRemove(fav.path)}
-                      >
-                        {t("common.delete")}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {favorites.map((fav) => {
+                  const favType = resolveFavoriteType(fav);
+                  return (
+                    <tr key={fav.path}>
+                      <td className="fav-path" title={fav.path}>
+                        <span className="fav-type-icon" aria-hidden="true">
+                          {favType === "image" ? "🖼️" : "📁"}
+                        </span>
+                        <span className="fav-path-text">{fav.path}</span>
+                      </td>
+                      <td className="fav-date">{formatDate(fav.addedAt)}</td>
+                      <td className="fav-actions">
+                        <button
+                          className="fav-show-btn"
+                          onClick={() => onNavigate(fav)}
+                        >
+                          {t("common.show")}
+                        </button>
+                        <button
+                          className="fav-remove-btn"
+                          onClick={() => onRemove(fav.path)}
+                        >
+                          {t("common.delete")}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : (
-            <div className="empty-msg">{t("favorites.empty")}</div>
+            <div className="empty-msg">
+              {totalCount > 0 ? t("favorites.empty_filtered") : t("favorites.empty")}
+            </div>
           )}
         </div>
       </div>

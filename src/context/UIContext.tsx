@@ -24,6 +24,8 @@ interface UIContextType {
   setPersistentError: (error: string | null) => void;
   selectedInfoPath: string | null;
   setSelectedInfoPath: (path: string | null) => void;
+  pendingImagePath: string | null;
+  setPendingImagePath: (path: string | null) => void;
   imageTransform: ImageTransform;
   isTransformed: boolean;
   transformCount: number;
@@ -48,6 +50,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [activeSettingsTab, setActiveSettingsTab] = useState("general");
   const [persistentError, setPersistentError] = useState<string | null>(null);
   const [selectedInfoPath, setSelectedInfoPath] = useState<string | null>(null);
+  const [pendingImagePath, setPendingImagePath] = useState<string | null>(null);
   const transform = useImageTransform();
   const [zoomControls, setZoomControls] = useState<ZoomControls | null>(null);
   const zoomControlsRef = useRef<ZoomControls | null>(null);
@@ -80,6 +83,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setPersistentError,
     selectedInfoPath,
     setSelectedInfoPath,
+    pendingImagePath,
+    setPendingImagePath,
     imageTransform: transform.transform,
     isTransformed: transform.isTransformed,
     transformCount: transform.transformCount,
@@ -100,6 +105,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     activeSettingsTab,
     persistentError,
     selectedInfoPath,
+    pendingImagePath,
     transform.transform,
     transform.isTransformed,
     transform.transformCount,

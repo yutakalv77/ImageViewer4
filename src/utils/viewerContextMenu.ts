@@ -1,11 +1,14 @@
 import { EntryItem } from "../types";
 import { ContextMenuItem } from "./windowMenuUtils";
+import { isZipVirtualPath } from "../utils/pathUtils";
 
 export interface CreateViewerContextMenuOptions {
   currentItem: EntryItem | null;
   t: (key: string, options?: any) => string;
   canRename: boolean;
   canDelete: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   isZoomed: boolean;
   isTransformed: boolean;
   onShowInfo: (path: string) => void;
@@ -33,6 +36,8 @@ export function createViewerContextMenuItems(
     t,
     canRename,
     canDelete,
+    isFavorite = false,
+    onToggleFavorite,
     isZoomed,
     isTransformed,
     onShowInfo,
@@ -56,6 +61,16 @@ export function createViewerContextMenuItems(
             label: t("context_menu.show_info"),
             onClick: () => onShowInfo(currentItem.path),
           },
+          ...(onToggleFavorite && !isZipVirtualPath(currentItem.path)
+            ? [
+                {
+                  label: isFavorite
+                    ? t("context_menu.fav_remove", { defaultValue: "お気に入りから削除" })
+                    : t("context_menu.fav_add", { defaultValue: "お気に入りに追加" }),
+                  onClick: onToggleFavorite,
+                },
+              ]
+            : []),
           {
             label: t("context_menu.magnifier", { defaultValue: "拡大鏡" }),
             shortcut: "Z",

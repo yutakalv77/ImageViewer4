@@ -27,9 +27,13 @@ export interface HistoryEntry {
   lastVisited: number; // timestamp
 }
 
+export type FavoriteType = "folder" | "image";
+export type FavoriteFilter = "all" | "folder" | "image";
+
 export interface FavoriteEntry {
   path: string;
   addedAt: number; // timestamp
+  type?: FavoriteType; // omitted in legacy favorites.json -> treated as "folder"
 }
 
 export type FavoriteSortKey = "path" | "addedAt";
