@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use encoding_rs::SHIFT_JIS;
 
+mod shortcut;
 mod thumbnail;
 pub mod zip_handler;
 
@@ -425,18 +426,25 @@ async fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<Di
 fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<DirectoryResult, String> {
     let cache_dir = thumbnail::get_thumbnail_cache_dir(app).ok();
 
-    if zip_handler::is_zip_path(&path) {
-        if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&path) {
+    let resolved_path_buf = if !zip_handler::is_zip_path(&path) {
+        shortcut::resolve_directory_or_shortcut(Path::new(&path))?
+    } else {
+        PathBuf::from(&path)
+    };
+    let resolved_path = resolved_path_buf.to_string_lossy().to_string();
+
+    if zip_handler::is_zip_path(&resolved_path) {
+        if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&resolved_path) {
             // list_zip_entries already returns directories first, naturally sorted
             let entries = zip_handler::list_zip_entries(&zip_path, &inner_path, cache_dir.as_deref())?;
             return Ok(DirectoryResult {
                 entries,
-                path: path.clone(),
+                path: resolved_path,
             });
         }
     }
 
-    let p = Path::new(&path);
+    let p = resolved_path_buf.as_path();
     let root = if p.is_file() {
         p.parent().ok_or("No parent directory")?
     } else {
