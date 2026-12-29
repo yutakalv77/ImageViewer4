@@ -136,4 +136,37 @@ describe("useThumbnail hook", () => {
     expect(result.current.thumbSrc).toBe("asset:///cache/thumbnails/other_cached.jpg");
     expect(result.current.isLoading).toBe(false);
   });
+
+  it("sets isBrokenLink to true when get_thumbnail fails due to missing target", async () => {
+    (invoke as any).mockRejectedValue(new Error("File or directory does not exist: /photos/missing"));
+
+    const elementRef = { current: document.createElement("div") };
+    const { result } = renderHook(() => useThumbnail(dummyEntry, elementRef));
+
+    await waitFor(() => {
+      expect(result.current.hasError).toBe(true);
+    });
+
+    expect(result.current.isBrokenLink).toBe(true);
+  });
+
+  it("keeps isBrokenLink false when directory has no images", async () => {
+    (invoke as any).mockRejectedValue(new Error("No image found in directory"));
+
+    const dirEntry: EntryItem = {
+      name: "empty",
+      path: "/photos/empty",
+      is_dir: true,
+      thumbnail_path: null,
+    };
+
+    const elementRef = { current: document.createElement("div") };
+    const { result } = renderHook(() => useThumbnail(dirEntry, elementRef));
+
+    await waitFor(() => {
+      expect(result.current.hasError).toBe(true);
+    });
+
+    expect(result.current.isBrokenLink).toBe(false);
+  });
 });

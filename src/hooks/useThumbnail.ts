@@ -7,11 +7,13 @@ import {
   removeCachedThumbnailPath,
   subscribeThumbnailPath,
 } from "../utils/thumbnailCache";
+import { isBrokenLinkError } from "../utils/thumbnailUtils";
 
 export interface UseThumbnailResult {
   thumbSrc: string | null;
   isLoading: boolean;
   hasError: boolean;
+  isBrokenLink: boolean;
   onError: () => void;
 }
 
@@ -28,6 +30,7 @@ export function useThumbnail(
     return !entry.thumbnail_path && getCachedThumbnailPath(entry.path) === undefined;
   });
   const [hasError, setHasError] = useState(false);
+  const [isBrokenLink, setIsBrokenLink] = useState(false);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -35,16 +38,19 @@ export function useThumbnail(
       setThumbSrc(convertFileSrc(entry.thumbnail_path));
       setIsLoading(false);
       setHasError(false);
+      setIsBrokenLink(false);
     } else {
       const memPath = getCachedThumbnailPath(entry.path);
       if (memPath !== undefined) {
         setThumbSrc(memPath ? convertFileSrc(memPath) : null);
         setIsLoading(false);
         setHasError(false);
+        setIsBrokenLink(false);
       } else {
         setThumbSrc(null);
         setIsLoading(true);
         setHasError(false);
+        setIsBrokenLink(false);
       }
     }
   }, [entry.path, entry.thumbnail_path]);
@@ -96,6 +102,7 @@ export function useThumbnail(
       } catch (err) {
         if (!isCancelled && isMountedRef.current) {
           setHasError(true);
+          setIsBrokenLink(isBrokenLinkError(err));
           setIsLoading(false);
         }
       }
@@ -135,6 +142,7 @@ export function useThumbnail(
     thumbSrc,
     isLoading,
     hasError,
+    isBrokenLink,
     onError: handleImageError,
   };
 }

@@ -61,6 +61,7 @@
     "date": "Date Added",
     "operation": "Operation",
     "loading": "Loading...",
+    "broken_link": "Broken link",
     "folder": "Folder",
     "empty_gallery": "No images or folders found.",
     "error_rename": "Failed to rename",

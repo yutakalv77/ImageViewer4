@@ -59,6 +59,15 @@
   font-size: var(--font-size-sm, 11px);
 }
 
+.no-thumbnail.broken-link {
+  color: #f87171;
+  font-weight: 600;
+  padding: 6px 10px;
+  border: 1px dashed rgba(248, 113, 113, 0.5);
+  border-radius: 4px;
+  background: rgba(248, 113, 113, 0.1);
+}
+
 .folder-icon {
   position: absolute;
   top: 5px;

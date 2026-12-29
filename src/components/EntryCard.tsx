@@ -42,7 +42,7 @@ export const EntryCard = React.memo(function EntryCard({
   const onRenameCancelRef = useRef(onRenameCancel);
   onRenameCancelRef.current = onRenameCancel;
 
-  const { thumbSrc, isLoading, hasError, onError } = useThumbnail(entry, cardRef);
+  const { thumbSrc, isLoading, hasError, isBrokenLink, onError } = useThumbnail(entry, cardRef);
 
   useEffect(() => {
     setLocalName(entry.name);
@@ -114,7 +114,7 @@ export const EntryCard = React.memo(function EntryCard({
   return (
     <div 
       ref={cardRef}
-      className={`entry-card ${entry.is_dir ? 'is-dir' : ''} ${isArchive ? 'is-archive' : ''} ${isSelected ? 'selected' : ''}`}
+      className={`entry-card ${entry.is_dir ? 'is-dir' : ''} ${isArchive ? 'is-archive' : ''} ${isBrokenLink ? 'is-broken-link' : ''} ${isSelected ? 'selected' : ''}`}
       onClick={() => {
         if (isEditing) return;
         if (onSelect) {
@@ -144,8 +144,12 @@ export const EntryCard = React.memo(function EntryCard({
             onError={onError}
           />
         ) : (
-          <div className="no-thumbnail">
-            {isLoading ? "" : (entry.is_dir ? t('common.folder') : isArchive ? "📦" : "🖼️")}
+          <div className={`no-thumbnail ${isBrokenLink ? 'broken-link' : ''}`}>
+            {isLoading
+              ? ""
+              : isBrokenLink
+              ? t('common.broken_link', { defaultValue: 'リンク切れ' })
+              : (entry.is_dir ? t('common.folder') : isArchive ? "📦" : "🖼️")}
           </div>
         )}
         {entry.is_dir && <div className="folder-icon">📁</div>}

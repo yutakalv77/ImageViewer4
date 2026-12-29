@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
 import { EntryCard } from "../../components/EntryCard";
 import { EntryItem } from "../../types";
+import { clearThumbnailMemoryCache } from "../../utils/thumbnailCache";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -162,6 +164,35 @@ describe("EntryCard component", () => {
     fireEvent.keyDown(input, { key: "Escape" });
 
     expect(onRenameCancel).toHaveBeenCalled();
+  });
+
+  it("フォルダまたは画像がリンク切れの場合に common.broken_link が表示されること", async () => {
+    clearThumbnailMemoryCache();
+    (invoke as any).mockRejectedValue(new Error("File or directory does not exist: /photos/missing"));
+
+    const brokenFolder: EntryItem = {
+      name: "MissingFolder",
+      path: "/photos/missing-folder",
+      is_dir: true,
+      thumbnail_path: null,
+    };
+
+    const { rerender } = render(<EntryCard {...defaultProps} entry={brokenFolder} />);
+    await waitFor(() => {
+      expect(screen.getByText("common.broken_link")).toBeInTheDocument();
+    });
+
+    const brokenImage: EntryItem = {
+      name: "missing.jpg",
+      path: "/photos/missing.jpg",
+      is_dir: false,
+      thumbnail_path: null,
+    };
+
+    rerender(<EntryCard {...defaultProps} entry={brokenImage} />);
+    await waitFor(() => {
+      expect(screen.getByText("common.broken_link")).toBeInTheDocument();
+    });
   });
 });
 
