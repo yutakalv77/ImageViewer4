@@ -12,6 +12,9 @@ import {
   isParentOf,
   findEntryIndexByPath,
   getEntryDisplayPath,
+  getVirtualPathLabel,
+  getSearchQuery,
+  isEverythingSearchPath,
 } from '../../utils/pathUtils';
 
 describe('pathUtils - ZIP path utilities', () => {
@@ -174,6 +177,21 @@ describe('pathUtils - getEntryDisplayPath', () => {
     expect(getEntryDisplayPath({ path: 'C:\\a.lnk', target_path: 'C:\\target.jpg' })).toBe('C:\\target.jpg');
     expect(getEntryDisplayPath({ path: 'C:\\a.lnk', target_path: null })).toBe('C:\\a.lnk');
     expect(getEntryDisplayPath({ path: 'C:\\normal.jpg' })).toBe('C:\\normal.jpg');
+  });
+});
+
+describe('pathUtils - getVirtualPathLabel & search', () => {
+  const dummyT = (key: string) => key;
+
+  it('仮想パスのラベルと検索クエリを正しく取得できること', () => {
+    expect(getVirtualPathLabel('virtual:favorites', dummyT)).toBe('★ menu.favorites');
+    expect(getVirtualPathLabel('virtual:recent', dummyT)).toBe('menu.history');
+    expect(getVirtualPathLabel('virtual:search?q=cat', dummyT)).toBe('🔍 "cat"');
+    expect(getVirtualPathLabel('virtual:everything?q=dog', dummyT)).toBe('🚀 "dog"');
+    expect(getSearchQuery('virtual:everything?q=dog')).toBe('dog');
+    expect(getSearchQuery('virtual:search?q=cat')).toBe('cat');
+    expect(isEverythingSearchPath('virtual:everything?q=dog')).toBe(true);
+    expect(isEverythingSearchPath('virtual:search?q=cat')).toBe(false);
   });
 });
 

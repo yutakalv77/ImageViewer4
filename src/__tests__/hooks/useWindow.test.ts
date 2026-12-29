@@ -217,4 +217,21 @@ describe('useWindow hook fullscreen handling', () => {
     expect(mockWindow.setPosition).not.toHaveBeenCalled();
     expect(mockWindow.setSize).not.toHaveBeenCalled();
   });
+
+  it('minimize, close, startResizing, toggleFullscreen がウィンドウAPIを呼び出すこと', async () => {
+    const mockWindow = getCurrentWindow();
+    const { result } = renderHook(() => useWindow());
+
+    await act(async () => {
+      await result.current.minimize();
+      await result.current.close();
+      await result.current.startResizing('East' as any);
+      await result.current.toggleFullscreen();
+    });
+
+    expect(mockWindow.minimize).toHaveBeenCalledTimes(1);
+    expect(mockWindow.close).toHaveBeenCalledTimes(1);
+    expect(mockWindow.startResizeDragging).toHaveBeenCalledWith('East');
+    expect(mockWindow.setFullscreen).toHaveBeenCalled();
+  });
 });

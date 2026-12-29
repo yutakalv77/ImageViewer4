@@ -189,6 +189,24 @@ describe('ImageViewer Pan and Zoom Support', () => {
       vi.useRealTimers();
     }
   });
+
+  it('ズームバッジをクリックするとズームがリセットされること', () => {
+    const { container } = render(
+      <ImageViewer
+        {...defaultProps}
+        currentIndex={0}
+      />
+    );
+
+    const overlay = container.querySelector('.viewer-overlay')!;
+    fireEvent.doubleClick(overlay);
+
+    const badge = container.querySelector('.viewer-zoom-badge')!;
+    expect(badge).not.toBeNull();
+    fireEvent.click(badge);
+
+    expect(container.querySelector('.viewer-zoom-badge')).toBeNull();
+  });
 });
 
 

@@ -165,4 +165,40 @@ describe('GeneralSettings Component', () => {
     fireEvent.click(checkbox);
     expect(onUpdateConfirmDelete).toHaveBeenCalledWith(false);
   });
+
+  it('起動時フォルダ・テーマ・言語および背景設定の変更とリセットができること', () => {
+    const onUpdateStartupFolderType = vi.fn();
+    const onUpdateTheme = vi.fn();
+    const onUpdateLanguage = vi.fn();
+    const onUpdateBackground = vi.fn();
+    const onPickBackgroundImage = vi.fn();
+
+    render(
+      <GeneralSettings
+        {...defaultProps}
+        background={{ path: 'C:/bg.jpg', opacity: 0.4, blur: 8, style: 'cover' }}
+        onUpdateStartupFolderType={onUpdateStartupFolderType}
+        onUpdateTheme={onUpdateTheme}
+        onUpdateLanguage={onUpdateLanguage}
+        onUpdateBackground={onUpdateBackground}
+        onPickBackgroundImage={onPickBackgroundImage}
+      />
+    );
+
+    const selects = screen.getAllByRole('combobox') as HTMLSelectElement[];
+    fireEvent.change(selects[0], { target: { value: 'last' } });
+    expect(onUpdateStartupFolderType).toHaveBeenCalledWith('last');
+
+    fireEvent.change(selects[1], { target: { value: 'light' } });
+    expect(onUpdateTheme).toHaveBeenCalledWith('light');
+
+    fireEvent.change(selects[2], { target: { value: 'en' } });
+    expect(onUpdateLanguage).toHaveBeenCalledWith('en');
+
+    fireEvent.click(screen.getByText('変更...'));
+    expect(onPickBackgroundImage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('リセット'));
+    expect(onUpdateBackground).toHaveBeenCalledWith({ path: null });
+  });
 });

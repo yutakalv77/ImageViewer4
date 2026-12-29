@@ -135,4 +135,24 @@ describe("RenameModal component", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("isOpen: false で非表示、キャンセルやオーバーレイクリックで onClose が呼ばれること", () => {
+    const onClose = vi.fn();
+    const { container, rerender } = render(
+      <RenameModal isOpen={false} currentName="test.jpg" onRename={vi.fn()} onClose={onClose} />
+    );
+    expect(container.firstChild).toBeNull();
+
+    rerender(
+      <RenameModal isOpen={true} currentName="test.jpg" onRename={vi.fn()} onClose={onClose} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    const overlay = container.querySelector(".settings-overlay")!;
+    fireEvent.mouseDown(overlay);
+    fireEvent.click(overlay);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
 });

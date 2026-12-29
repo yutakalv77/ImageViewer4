@@ -67,4 +67,56 @@ describe("useFileSystem hook", () => {
     });
     expect(result.current.currentPath).toBe("C:\\d");
   });
+
+  it("goUp・仮想パス・ローカル検索・Everything検索・エラー時の状態更新が正しく動作すること", async () => {
+    (invoke as any).mockImplementation((cmd: string, args: any) => {
+      if (cmd === "get_directory_entries") {
+        if (args.path === "C:\\missing") {
+          return Promise.reject(new Error("Not found"));
+        }
+        return Promise.resolve({ path: args.path, entries: [] });
+      }
+      if (cmd === "search_folders") {
+        return Promise.resolve([{ name: "found", path: "C:\\photos\\found", is_dir: true, thumbnail_path: null }]);
+      }
+      if (cmd === "search_everything") {
+        return Promise.resolve([{ name: "ev", path: "D:\\ev", is_dir: true, thumbnail_path: null }]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const { result } = renderHook(() => useFileSystem());
+
+    await act(async () => {
+      await result.current.loadDirectory("C:\\photos\\sub");
+    });
+    expect(result.current.currentPath).toBe("C:\\photos\\sub");
+
+    await act(async () => {
+      await result.current.goUp();
+    });
+    expect(result.current.currentPath).toBe("C:\\photos");
+
+    await act(async () => {
+      await result.current.loadDirectory("virtual:search?q=found");
+    });
+    expect(result.current.entries).toHaveLength(1);
+
+    await act(async () => {
+      await result.current.loadDirectory("virtual:everything?q=ev", false, 50, "es.exe");
+    });
+    expect(result.current.entries[0].name).toBe("ev");
+
+    await act(async () => {
+      await result.current.loadDirectory("virtual:favorites");
+    });
+    expect(result.current.currentPath).toBe("virtual:favorites");
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.loadDirectory("C:\\missing");
+    });
+    expect(ok).toBe(false);
+    expect(result.current.error).toBe("Not found");
+  });
 });

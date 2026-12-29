@@ -104,4 +104,24 @@ describe('AppHeader', () => {
     fireEvent.doubleClick(header);
     expect(handleDoubleClick).toHaveBeenCalledTimes(1);
   });
+
+  it('未固定状態で内部のinputフォーカス中は非表示にならず、フォーカスアウト後に隠れること', () => {
+    render(
+      <AppHeader isPinned={false}>
+        <input data-testid="search-input" />
+      </AppHeader>
+    );
+
+    const header = screen.getByTestId('app-header');
+    const input = screen.getByTestId('search-input');
+
+    fireEvent.focus(input);
+    expect(header).toHaveClass('visible');
+
+    fireEvent.blur(input, { relatedTarget: null });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(header).toHaveClass('hidden');
+  });
 });

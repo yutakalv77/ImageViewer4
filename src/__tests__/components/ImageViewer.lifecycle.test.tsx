@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { ImageViewer } from '../../components/ImageViewer';
 import { createDefaultImageViewerProps } from '../helpers/imageViewerTestHelper';
 
@@ -40,5 +40,22 @@ describe('ImageViewer Lifecycle and Hooks Consistency', () => {
 
     rerender(<ImageViewer {...defaultProps} isOpen={false} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('表示できる画像がない場合（スパース配列等）、フォールバック表示と閉じるボタンが動作すること', () => {
+    const onClose = vi.fn();
+    render(
+      <ImageViewer
+        {...defaultProps}
+        isOpen={true}
+        images={[undefined as any]}
+        currentIndex={0}
+        onClose={onClose}
+      />
+    );
+
+    expect(screen.getByText('表示できる画像がありません')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('common.close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -11,6 +11,18 @@ export default defineConfig(async () => ({
     globals: true,
     environment: "jsdom",
     setupFiles: "./src/vitest.setup.ts",
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/__tests__/**",
+        "src/vitest.setup.ts",
+        "src/main.tsx",
+        "src/types/**",
+        "src/**/*.d.ts",
+        "src/components/settings/primitives/index.ts",
+      ],
+    },
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

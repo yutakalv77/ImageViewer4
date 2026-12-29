@@ -275,4 +275,26 @@ describe('MenuBar Navigation & Interactions', () => {
     expect(mockSetFavoriteFilter).toHaveBeenCalledWith(expectedFilter);
     expect(onLoadDirectory).toHaveBeenCalledWith('virtual:favorites');
   });
+
+  it('ファイル・設定・ヘルプメニューの項目が正しく動作すること', () => {
+    const onOpenFolderDialog = vi.fn();
+    const onRevealCurrentPath = vi.fn();
+    render(
+      <div>
+        <MenuBar
+          {...defaultProps}
+          onOpenFolderDialog={onOpenFolderDialog}
+          onRevealCurrentPath={onRevealCurrentPath}
+        />
+      </div>
+    );
+
+    fireEvent.click(screen.getByText('ファイル'));
+    fireEvent.click(screen.getByText('フォルダを開く'));
+    expect(onOpenFolderDialog).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('ファイル'));
+    fireEvent.click(screen.getByText('エクスプローラーで表示'));
+    expect(onRevealCurrentPath).toHaveBeenCalledTimes(1);
+  });
 });

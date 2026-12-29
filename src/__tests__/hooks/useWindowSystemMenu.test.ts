@@ -145,4 +145,33 @@ describe("useWindowSystemMenu hook", () => {
     });
     expect(mockWindow.close).toHaveBeenCalledTimes(1);
   });
+
+  it("最大化状態でシステムメニューを開いた場合、元のサイズに戻すが実行できること", async () => {
+    const mockWindow = getCurrentWindow();
+    (mockWindow.isMaximized as any).mockResolvedValue(true);
+
+    let hookResult: any;
+    await act(async () => {
+      hookResult = renderHook(() => useWindowSystemMenu()).result;
+    });
+
+    await act(async () => {
+      hookResult.current.handleHeaderContextMenu({
+        target: document.createElement("div"),
+        clientX: 50,
+        clientY: 20,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      } as unknown as React.MouseEvent);
+    });
+
+    const restoreItem = hookResult.current.menuItems.find(
+      (item: any) => item.label === "window_menu.restore"
+    );
+    await act(async () => {
+      restoreItem?.onClick?.();
+    });
+    expect(mockWindow.unmaximize).toHaveBeenCalledTimes(1);
+    (mockWindow.isMaximized as any).mockResolvedValue(false);
+  });
 });

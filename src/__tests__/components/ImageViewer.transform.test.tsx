@@ -170,4 +170,15 @@ describe('ImageViewer Rotation and Flip Support', () => {
       vi.useRealTimers();
     }
   });
+
+  it('変形バッジをクリックすると回転・反転がリセットされること', () => {
+    const { container } = render(<ImageViewer {...defaultProps} />);
+
+    fireEvent.keyDown(window, { key: 'r' });
+    const badge = container.querySelector('.viewer-transform-badge')!;
+    expect(badge).not.toBeNull();
+
+    fireEvent.click(badge);
+    expect(container.querySelector('.viewer-transform-badge')).toBeNull();
+  });
 });

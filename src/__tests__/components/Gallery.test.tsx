@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Gallery } from "../../components/Gallery";
 import { EntryItem } from "../../types";
 
@@ -15,6 +17,11 @@ vi.mock("react-i18next", () => ({
         "context_menu.fav_remove": "お気に入りから削除",
         "context_menu.rename": "名前の変更",
         "context_menu.trash": "ごみ箱へ移動",
+        "context_menu.set_bg": "背景に設定する",
+        "context_menu.show_info": "情報の表示...",
+        "favorites.filter_all": "すべて",
+        "favorites.filter_folder": "フォルダ",
+        "favorites.filter_image": "画像",
       };
       return translations[key] || key;
     },
@@ -187,6 +194,69 @@ describe("Gallery component with virtual grid", () => {
     expect(cards[0].classList.contains("selected")).toBe(false);
     expect(cards[1].classList.contains("selected")).toBe(true);
     expect(cards[2].classList.contains("selected")).toBe(false);
+  });
+
+  it("コンテキストメニューからお気に入り・背景設定・情報表示とCtrl+ホイールでサイズ変更できること", () => {
+    const entries = createMockEntries(2);
+    const onToggleFavorite = vi.fn();
+    const onUpdateBackground = vi.fn();
+    const onShowInfo = vi.fn();
+    const onUpdateThumbnailSize = vi.fn();
+
+    const { container } = render(
+      <Gallery
+        {...defaultProps}
+        displayEntries={entries}
+        onToggleFavorite={onToggleFavorite}
+        onUpdateBackground={onUpdateBackground}
+        onShowInfo={onShowInfo}
+        onUpdateThumbnailSize={onUpdateThumbnailSize}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByText("image_0.jpg"));
+    fireEvent.click(screen.getByText("お気に入りに追加"));
+    expect(onToggleFavorite).toHaveBeenCalledWith("C:/photos/image_0.jpg", "image");
+
+    fireEvent.contextMenu(screen.getByText("image_0.jpg"));
+    fireEvent.click(screen.getByText("背景に設定する"));
+    expect(onUpdateBackground).toHaveBeenCalledWith({ path: "C:/photos/image_0.jpg" });
+
+    fireEvent.contextMenu(screen.getByText("image_0.jpg"));
+    fireEvent.click(screen.getByText("情報の表示..."));
+    expect(onShowInfo).toHaveBeenCalledWith("C:/photos/image_0.jpg");
+
+    const mainContent = container.querySelector(".main-content")!;
+    fireEvent.wheel(mainContent, { ctrlKey: true, deltaY: -100 });
+    expect(onUpdateThumbnailSize).toHaveBeenCalledWith(20);
+  });
+
+  it("お気に入りギャラリー表示時はフィルタバーが表示され、フィルタ変更が呼ばれること", () => {
+    const onChangeFavoriteFilter = vi.fn();
+    render(
+      <Gallery
+        {...defaultProps}
+        currentPath="virtual:favorites"
+        favoriteFilter="all"
+        onChangeFavoriteFilter={onChangeFavoriteFilter}
+      />
+    );
+
+    fireEvent.click(screen.getByText("画像"));
+    expect(onChangeFavoriteFilter).toHaveBeenCalledWith("image");
+  });
+
+  it("コンテキストメニューからパスコピーとファイルの場所を開くが動作すること", () => {
+    const entries = createMockEntries(1);
+    render(<Gallery {...defaultProps} displayEntries={entries} />);
+
+    fireEvent.contextMenu(screen.getByText("image_0.jpg"));
+    fireEvent.click(screen.getByText("パスをコピー"));
+    expect(writeText).toHaveBeenCalledWith("C:/photos/image_0.jpg");
+
+    fireEvent.contextMenu(screen.getByText("image_0.jpg"));
+    fireEvent.click(screen.getByText("ファイルの場所を開く"));
+    expect(revealItemInDir).toHaveBeenCalledWith("C:/photos/image_0.jpg");
   });
 });
 

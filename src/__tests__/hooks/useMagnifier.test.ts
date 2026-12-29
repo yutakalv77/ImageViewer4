@@ -131,4 +131,23 @@ describe("useMagnifier hook", () => {
     expect(result.current.activeImageSrc).toBeNull();
     expect(result.current.activeImageRect).toBeNull();
   });
+
+  it("拡大鏡有効時に handleMouseMove でカーソル位置が更新されること", async () => {
+    const { result } = renderHook(() => useMagnifier(mockContainerRef));
+
+    act(() => {
+      result.current.toggleMagnifier();
+    });
+    expect(result.current.isMagnifierActive).toBe(true);
+
+    act(() => {
+      result.current.handleMouseMove({ clientX: 120, clientY: 80, target: mockContainerRef.current } as any);
+    });
+
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(result.current.cursorPos).toEqual({ x: 120, y: 80 });
+  });
 });

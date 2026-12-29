@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppEvents } from "../../hooks/useAppEvents";
 
 describe("useAppEvents hook", () => {
@@ -128,5 +129,51 @@ describe("useAppEvents hook", () => {
     });
 
     expect(handlers.closeViewer).not.toHaveBeenCalled();
+  });
+
+  it("ドラッグアンドドロップ時に onLoadDirectory が呼ばれること", () => {
+    let dropHandler: ((event: any) => void) | null = null;
+    const mockWin = getCurrentWindow() as any;
+    mockWin.onDragDropEvent.mockImplementationOnce((cb: any) => {
+      dropHandler = cb;
+      return Promise.resolve(() => {});
+    });
+
+    const handlers = createMockHandlers();
+    renderHook(() => useAppEvents(handlers, defaultState));
+
+    act(() => {
+      dropHandler?.({ payload: { type: "drop", paths: ["C:/dropped/folder.lnk"] } });
+    });
+
+    expect(handlers.onLoadDirectory).toHaveBeenCalledWith("C:/dropped/folder.lnk");
+  });
+
+  it("マウスサイドボタン（戻る/進む）と Alt+矢印キーが画面状態に応じて動作すること", () => {
+    const handlers = createMockHandlers();
+    const { rerender } = renderHook(
+      ({ isViewerOpen }) => useAppEvents(handlers, { ...defaultState, isViewerOpen }),
+      { initialProps: { isViewerOpen: false } }
+    );
+
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 3 }));
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 4 }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true }));
+    });
+
+    expect(handlers.onGoBack).toHaveBeenCalledTimes(2);
+    expect(handlers.onGoForward).toHaveBeenCalledTimes(2);
+
+    rerender({ isViewerOpen: true });
+
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mouseup", { button: 3 }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "m" }));
+    });
+
+    expect(handlers.closeViewer).toHaveBeenCalledTimes(1);
+    expect(handlers.onUpdateViewMode).toHaveBeenCalledWith("spread");
   });
 });

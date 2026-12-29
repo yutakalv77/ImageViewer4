@@ -203,5 +203,35 @@ describe("useZoomPan", () => {
     });
     expect(result.current.scale).toBe(4.0);
   });
+
+  it("ズーム中にマウスドラッグでパンし、zoomOutで縮小できること", () => {
+    const containerRef = createMockContainer();
+    const { result } = renderHook(() => useZoomPan({ containerRef }));
+
+    act(() => {
+      result.current.zoomIn();
+      result.current.zoomIn();
+    });
+    expect(result.current.isZoomed).toBe(true);
+
+    act(() => {
+      result.current.handleMouseDown({ button: 0, clientX: 200, clientY: 200, preventDefault: () => {} } as any);
+    });
+    act(() => {
+      result.current.handleMouseMove({ clientX: 250, clientY: 230 } as any);
+    });
+    expect(result.current.isDragging).toBe(true);
+    expect(result.current.hasDragged).toBe(true);
+
+    act(() => {
+      result.current.handleMouseUp({ button: 0 } as any);
+    });
+    expect(result.current.isDragging).toBe(false);
+
+    act(() => {
+      result.current.zoomOut();
+    });
+    expect(result.current.scale).toBeLessThan(1.5);
+  });
 });
 

@@ -25,4 +25,27 @@ describe('WindowControls', () => {
     fireEvent.click(screen.getByLabelText('Close window'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('Enter / Space キーでも各ハンドラが呼ばれること', () => {
+    const onMinimize = vi.fn();
+    const onToggleMaximize = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <WindowControls
+        onMinimize={onMinimize}
+        onToggleMaximize={onToggleMaximize}
+        onClose={onClose}
+      />
+    );
+
+    fireEvent.keyDown(screen.getByLabelText('Minimize window'), { key: 'Enter' });
+    expect(onMinimize).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(screen.getByLabelText('Maximize window'), { key: ' ' });
+    expect(onToggleMaximize).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(screen.getByLabelText('Close window'), { key: 'Enter' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
