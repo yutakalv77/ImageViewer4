@@ -436,18 +436,21 @@ async fn get_directory_entries(app: tauri::AppHandle, path: String) -> Result<Di
 
 fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<DirectoryResult, String> {
     let cache_dir = thumbnail::get_thumbnail_cache_dir(app).ok();
+    list_directory_entries(&path, cache_dir.as_deref())
+}
 
-    let resolved_path_buf = if !zip_handler::is_zip_path(&path) {
-        shortcut::resolve_directory_or_shortcut(Path::new(&path))?
+fn list_directory_entries(path: &str, cache_dir: Option<&Path>) -> Result<DirectoryResult, String> {
+    let resolved_path_buf = if !zip_handler::is_zip_path(path) {
+        shortcut::resolve_directory_or_shortcut(Path::new(path))?
     } else {
-        PathBuf::from(&path)
+        PathBuf::from(path)
     };
     let resolved_path = resolved_path_buf.to_string_lossy().to_string();
 
     if zip_handler::is_zip_path(&resolved_path) {
         if let Some((zip_path, inner_path)) = zip_handler::parse_zip_path(&resolved_path) {
             // list_zip_entries already returns directories first, naturally sorted
-            let entries = zip_handler::list_zip_entries(&zip_path, &inner_path, cache_dir.as_deref())?;
+            let entries = zip_handler::list_zip_entries(&zip_path, &inner_path, cache_dir)?;
             return Ok(DirectoryResult {
                 entries,
                 path: resolved_path,
@@ -478,7 +481,7 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
 
             if is_dir {
                 let (size, modified, created) = get_entry_metadata(&entry);
-                let thumbnail_path = cache_dir.as_deref()
+                let thumbnail_path = cache_dir
                     .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, &entry_path, modified))
                     .map(|p| p.to_string_lossy().to_string());
 
@@ -506,11 +509,11 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                     let (size, modified, created, thumbnail_path, target_path) = if let Some(ref target) = target_opt {
                         let (s, m, c) = get_path_metadata(target);
                         let thumb = if is_dir {
-                            cache_dir.as_deref()
+                            cache_dir
                                 .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, target, m))
                                 .map(|p| p.to_string_lossy().to_string())
                         } else if is_archive == Some(true) {
-                            cache_dir.as_deref()
+                            cache_dir
                                 .and_then(|cdir| thumbnail::get_cached_thumbnail_path(cdir, target, m, s, thumbnail::DEFAULT_THUMBNAIL_MAX_SIZE))
                                 .map(|p| p.to_string_lossy().to_string())
                         } else {
@@ -522,7 +525,7 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                             if is_svg {
                                 Some(target.to_string_lossy().to_string())
                             } else {
-                                cache_dir.as_deref()
+                                cache_dir
                                     .and_then(|cdir| thumbnail::get_cached_image_thumbnail_path(cdir, target, m, s))
                                     .map(|p| p.to_string_lossy().to_string())
                             }
@@ -548,7 +551,7 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                 }
             } else if zip_handler::is_zip_file(&entry_path) {
                 let (size, modified, created) = get_entry_metadata(&entry);
-                let thumbnail_path = cache_dir.as_deref()
+                let thumbnail_path = cache_dir
                     .and_then(|cdir| thumbnail::get_cached_thumbnail_path(cdir, &entry_path, modified, size, thumbnail::DEFAULT_THUMBNAIL_MAX_SIZE))
                     .map(|p| p.to_string_lossy().to_string());
 
@@ -575,7 +578,7 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                 let thumbnail_path = if is_svg {
                     Some(entry_path.to_string_lossy().to_string())
                 } else {
-                    cache_dir.as_deref()
+                    cache_dir
                         .and_then(|cdir| thumbnail::get_cached_image_thumbnail_path(cdir, &entry_path, modified, size))
                         .map(|p| p.to_string_lossy().to_string())
                 };
@@ -603,21 +606,25 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
     })
 }
 
+fn search_folders_in_dir(root_path: &str, query: &str, cache_dir: Option<&Path>) -> Result<Vec<EntryItem>, String> {
+    let mut results = Vec::new();
+    let root = Path::new(root_path);
+    if !root.is_dir() {
+        return Err("Root path is not a directory".to_string());
+    }
+
+    let query_lower = query.to_lowercase();
+    search_recursive(root, &query_lower, 0, 3, cache_dir, &mut results);
+
+    results.sort_by_cached_key(|a| a.name.to_lowercase());
+    Ok(results)
+}
+
 #[tauri::command]
 async fn search_folders(app: tauri::AppHandle, root_path: String, query: String) -> Result<Vec<EntryItem>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut results = Vec::new();
-        let root = Path::new(&root_path);
-        if !root.is_dir() {
-            return Err("Root path is not a directory".to_string());
-        }
-
         let cache_dir = thumbnail::get_thumbnail_cache_dir(&app).ok();
-        let query_lower = query.to_lowercase();
-        search_recursive(root, &query_lower, 0, 3, cache_dir.as_deref(), &mut results);
-
-        results.sort_by_cached_key(|a| a.name.to_lowercase());
-        Ok(results)
+        search_folders_in_dir(&root_path, &query, cache_dir.as_deref())
     })
     .await
     .map_err(|e| format!("Failed to join search_folders task: {}", e))?
@@ -733,6 +740,56 @@ fn decode_cli_output(bytes: &[u8]) -> String {
     }
 }
 
+fn parse_everything_cli_output(stdout_text: &str, max_results: u32, cache_dir: Option<&Path>) -> Vec<EntryItem> {
+    let mut results = Vec::new();
+    for line in stdout_text.lines() {
+        if results.len() >= max_results as usize {
+            break;
+        }
+
+        let path_str: &str = line.trim();
+        if path_str.is_empty() {
+            continue;
+        }
+        let path = Path::new(path_str);
+
+        if let Ok(meta) = fs::metadata(path) {
+            if meta.is_dir() {
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path_str.to_string());
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64);
+                let created = meta
+                    .created()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64);
+                let thumbnail_path = cache_dir
+                    .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, path, modified))
+                    .map(|p| p.to_string_lossy().to_string());
+                results.push(EntryItem {
+                    name,
+                    path: path_str.to_string(),
+                    is_dir: true,
+                    is_archive: Some(false),
+                    thumbnail_path,
+                    size: None,
+                    modified,
+                    created,
+                    is_shortcut: None,
+                    target_path: None,
+                });
+            }
+        }
+    }
+    results
+}
+
 #[tauri::command]
 async fn search_everything(
     app: tauri::AppHandle,
@@ -769,41 +826,8 @@ async fn search_everything(
                     let stderr_text = decode_cli_output(&out.stderr);
 
                     if out.status.success() {
-                        let mut results = Vec::new();
                         let cache_dir = thumbnail::get_thumbnail_cache_dir(&app).ok();
-                        for line in stdout_text.lines() {
-                            if results.len() >= max_results as usize { break; }
-
-                            let path_str: &str = line.trim();
-                            if path_str.is_empty() { continue; }
-                            let path = Path::new(path_str);
-
-                            if let Ok(meta) = fs::metadata(path) {
-                                if meta.is_dir() {
-                                    let name = path.file_name()
-                                        .map(|n| n.to_string_lossy().to_string())
-                                        .unwrap_or_else(|| path_str.to_string());
-                                    let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
-                                    let created = meta.created().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
-                                    let thumbnail_path = cache_dir.as_deref()
-                                        .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, path, modified))
-                                        .map(|p| p.to_string_lossy().to_string());
-                                    results.push(EntryItem {
-                                        name,
-                                        path: path_str.to_string(),
-                                        is_dir: true,
-                                        is_archive: Some(false),
-                                        thumbnail_path,
-                                        size: None,
-                                        modified,
-                                        created,
-                                        is_shortcut: None,
-                                        target_path: None,
-                                    });
-                                }
-                            }
-                        }
-                        Ok(results)
+                        Ok(parse_everything_cli_output(&stdout_text, max_results, cache_dir.as_deref()))
                     } else {
                         Err(format!(
                             "Everything CLI error ({}): {}\nCommand: {} -n {} folder:{}",
@@ -1035,6 +1059,133 @@ mod tests {
         assert_eq!(format_label_from_reader(None, Path::new("photo.avif")), "AVIF");
         assert_eq!(format_label_from_reader(None, Path::new("noext")), "UNKNOWN");
         assert_eq!(format_label_from_reader(Some(image::ImageFormat::Png), Path::new("photo.jpg")), "PNG");
+    }
+
+    #[test]
+    fn test_list_directory_entries_and_search_and_rename() {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().unwrap();
+        let cache_dir = dir.path().join("cache");
+        fs::create_dir_all(&cache_dir).unwrap();
+
+        let root = dir.path().join("root");
+        let sub_a = root.join("Alpha");
+        let sub_b = root.join("Beta");
+        fs::create_dir_all(&sub_a).unwrap();
+        fs::create_dir_all(&sub_b).unwrap();
+
+        let img_a = root.join("01.png");
+        let img_b = root.join("02.jpg");
+        let svg = root.join("vector.svg");
+        let txt = root.join("ignore.txt");
+
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([1, 2, 3])))
+            .save_with_format(&img_a, image::ImageFormat::Png)
+            .unwrap();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([4, 5, 6])))
+            .save_with_format(&img_b, image::ImageFormat::Jpeg)
+            .unwrap();
+        fs::write(&svg, b"<svg/>").unwrap();
+        fs::write(&txt, b"ignore").unwrap();
+
+        let zip_path = root.join("pack.zip");
+        {
+            let file = fs::File::create(&zip_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            let mut png_bytes = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 2, image::Rgb([9, 9, 9])))
+                .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+                .unwrap();
+            zip.start_file("inner.png", options).unwrap();
+            zip.write_all(&png_bytes).unwrap();
+            zip.finish().unwrap();
+        }
+
+        // Directory listing returns dirs first, then images/zip/svg, ignoring txt
+        let listed = list_directory_entries(&root.to_string_lossy(), Some(&cache_dir)).unwrap();
+        assert_eq!(listed.path, root.to_string_lossy());
+        let names: Vec<&str> = listed.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["Alpha", "Beta", "01.png", "02.jpg", "pack.zip", "vector.svg"]);
+
+        // Passing a file path opens its parent directory
+        let listed_from_file = list_directory_entries(&img_a.to_string_lossy(), Some(&cache_dir)).unwrap();
+        assert_eq!(listed_from_file.path, root.to_string_lossy());
+
+        // Passing a ZIP path lists ZIP entries
+        let listed_zip = list_directory_entries(&zip_path.to_string_lossy(), Some(&cache_dir)).unwrap();
+        assert_eq!(listed_zip.entries.len(), 1);
+        assert_eq!(listed_zip.entries[0].name, "inner.png");
+
+        // Non-existent directory returns error
+        assert!(list_directory_entries(&root.join("missing").to_string_lossy(), None).is_err());
+
+        // search_folders_in_dir
+        let found = search_folders_in_dir(&root.to_string_lossy(), "alp", Some(&cache_dir)).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Alpha");
+        assert!(search_folders_in_dir(&img_a.to_string_lossy(), "a", None).is_err());
+
+        // parse_everything_cli_output
+        let cli_out = format!(
+            "\n{}\n{}\n{}\n",
+            sub_a.to_string_lossy(),
+            img_a.to_string_lossy(),
+            root.join("non_existent_dir").to_string_lossy()
+        );
+        let ev_results = parse_everything_cli_output(&cli_out, 10, Some(&cache_dir));
+        assert_eq!(ev_results.len(), 1);
+        assert_eq!(ev_results[0].name, "Alpha");
+
+        // rename_item
+        let renamed_txt = root.join("renamed.txt");
+        rename_item(&txt, &renamed_txt).unwrap();
+        assert!(renamed_txt.exists());
+        assert!(rename_item(&renamed_txt, &img_a).is_err());
+
+        // get_image_info_sync (physical & zip & missing)
+        let info_no_colors = get_image_info_sync(img_a.to_string_lossy().to_string(), false).unwrap();
+        assert_eq!(info_no_colors.width, 4);
+        assert_eq!(info_no_colors.colors, None);
+
+        let info_with_colors = get_image_info_sync(img_a.to_string_lossy().to_string(), true).unwrap();
+        assert_eq!(info_with_colors.colors, Some(1));
+        assert_eq!(info_with_colors.order, "1 / 3");
+
+        let zip_img = zip_handler::make_zip_path(&zip_path, "inner.png");
+        let zip_info = get_image_info_sync(zip_img, true).unwrap();
+        assert_eq!(zip_info.width, 2);
+        assert_eq!(zip_info.colors, Some(1));
+
+        assert!(get_image_info_sync(root.join("missing.png").to_string_lossy().to_string(), false).is_err());
+
+        // Shortcut entries in directory listing (Windows)
+        #[cfg(windows)]
+        {
+            let lnk_dir = root.join("link_to_alpha.lnk");
+            let lnk_img = root.join("link_to_img.lnk");
+            let lnk_broken = root.join("broken_img.lnk");
+            shortcut::tests::create_windows_shortcut_for_test(&lnk_dir, &sub_a);
+            shortcut::tests::create_windows_shortcut_for_test(&lnk_img, &img_a);
+            shortcut::tests::create_windows_shortcut_for_test(&lnk_broken, &root.join("missing_pic.jpg"));
+
+            let listed_with_links = list_directory_entries(&root.to_string_lossy(), Some(&cache_dir)).unwrap();
+            let dir_link = listed_with_links.entries.iter().find(|e| e.name == "link_to_alpha.lnk").unwrap();
+            assert!(dir_link.is_dir);
+            assert_eq!(dir_link.is_shortcut, Some(true));
+            assert_eq!(dir_link.target_path.as_deref(), Some(sub_a.to_string_lossy().as_ref()));
+
+            let img_link = listed_with_links.entries.iter().find(|e| e.name == "link_to_img.lnk").unwrap();
+            assert!(!img_link.is_dir);
+            assert_eq!(img_link.is_shortcut, Some(true));
+            assert_eq!(img_link.target_path.as_deref(), Some(img_a.to_string_lossy().as_ref()));
+
+            let broken_link = listed_with_links.entries.iter().find(|e| e.name == "broken_img.lnk").unwrap();
+            assert!(!broken_link.is_dir);
+            assert_eq!(broken_link.is_shortcut, Some(true));
+            assert_eq!(broken_link.target_path, None);
+        }
     }
 }
 

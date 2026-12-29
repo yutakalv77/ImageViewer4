@@ -309,10 +309,15 @@ pub(crate) fn resolve_shortcut_target(_path: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::fs;
     use tempfile::tempdir;
+
+    #[cfg(windows)]
+    pub(crate) fn create_windows_shortcut_for_test(lnk_path: &Path, target_path: &Path) {
+        create_windows_shortcut(lnk_path, target_path);
+    }
 
     #[cfg(windows)]
     fn create_windows_shortcut(lnk_path: &Path, target_path: &Path) {

@@ -1164,8 +1164,16 @@ pub fn get_or_create_thumbnail(
     path_str: &str,
     max_size: Option<u32>,
 ) -> Result<String, String> {
-    let size = max_size.unwrap_or(DEFAULT_THUMBNAIL_MAX_SIZE);
     let cache_dir = get_thumbnail_cache_dir(app)?;
+    get_or_create_thumbnail_in_dir(&cache_dir, path_str, max_size)
+}
+
+pub(crate) fn get_or_create_thumbnail_in_dir(
+    cache_dir: &Path,
+    path_str: &str,
+    max_size: Option<u32>,
+) -> Result<String, String> {
+    let size = max_size.unwrap_or(DEFAULT_THUMBNAIL_MAX_SIZE);
 
     let resolved_path_buf = if !crate::zip_handler::is_zip_path(path_str) {
         crate::shortcut::resolve_directory_or_shortcut(Path::new(path_str))?
@@ -2127,5 +2135,74 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
 
         let _ = fs::remove_dir(&temp_dir);
+    }
+
+    #[test]
+    fn test_get_or_create_thumbnail_in_dir_images_folders_zip_and_errors() {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().unwrap();
+        let cache_dir = dir.path().join("cache");
+        fs::create_dir_all(&cache_dir).unwrap();
+
+        let album_dir = dir.path().join("album");
+        fs::create_dir_all(&album_dir).unwrap();
+        let png_path = album_dir.join("01.png");
+        let svg_path = album_dir.join("icon.svg");
+
+        let img = image::RgbImage::from_pixel(16, 16, image::Rgb([10, 120, 200]));
+        image::DynamicImage::ImageRgb8(img)
+            .save_with_format(&png_path, image::ImageFormat::Png)
+            .unwrap();
+        fs::write(&svg_path, b"<svg xmlns='http://www.w3.org/2000/svg'/>").unwrap();
+
+        // Physical PNG -> generates cached JPEG thumbnail, second call hits cache
+        let t1 = get_or_create_thumbnail_in_dir(&cache_dir, &png_path.to_string_lossy(), Some(64)).unwrap();
+        assert!(Path::new(&t1).exists());
+        let t1_cached = get_or_create_thumbnail_in_dir(&cache_dir, &png_path.to_string_lossy(), Some(64)).unwrap();
+        assert_eq!(t1, t1_cached);
+
+        // SVG returns original path directly
+        let t_svg = get_or_create_thumbnail_in_dir(&cache_dir, &svg_path.to_string_lossy(), None).unwrap();
+        assert_eq!(t_svg, svg_path.to_string_lossy());
+
+        // Directory -> uses first image as folder thumbnail
+        let t_dir = get_or_create_thumbnail_in_dir(&cache_dir, &album_dir.to_string_lossy(), Some(64)).unwrap();
+        assert!(Path::new(&t_dir).exists());
+
+        // ZIP archive cover & inner image & inner SVG
+        let zip_path = dir.path().join("pack.zip");
+        {
+            let file = fs::File::create(&zip_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            let mut png_bytes = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(8, 8, image::Rgb([255, 0, 0])))
+                .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+                .unwrap();
+            zip.start_file("page1.png", options).unwrap();
+            zip.write_all(&png_bytes).unwrap();
+            zip.start_file("vec.svg", options).unwrap();
+            zip.write_all(b"<svg/>").unwrap();
+            zip.finish().unwrap();
+        }
+
+        let t_zip_cover = get_or_create_thumbnail_in_dir(&cache_dir, &zip_path.to_string_lossy(), Some(64)).unwrap();
+        assert!(Path::new(&t_zip_cover).exists());
+
+        let inner_png = crate::zip_handler::make_zip_path(&zip_path, "page1.png");
+        let t_zip_inner = get_or_create_thumbnail_in_dir(&cache_dir, &inner_png, Some(64)).unwrap();
+        assert!(Path::new(&t_zip_inner).exists());
+
+        let inner_svg = crate::zip_handler::make_zip_path(&zip_path, "vec.svg");
+        let t_zip_svg = get_or_create_thumbnail_in_dir(&cache_dir, &inner_svg, Some(64)).unwrap();
+        assert_eq!(t_zip_svg, "");
+
+        // Non-existent target -> error
+        let missing = dir.path().join("missing.jpg");
+        assert!(get_or_create_thumbnail_in_dir(&cache_dir, &missing.to_string_lossy(), None).is_err());
+
+        let missing_zip = dir.path().join("missing.zip");
+        assert!(get_or_create_thumbnail_in_dir(&cache_dir, &missing_zip.to_string_lossy(), None).is_err());
     }
 }
