@@ -134,6 +134,9 @@
     "filter_image": "画像",
     "reveal_hint": "このフォルダへ移動",
     "view_as_gallery": "ギャラリー形式で表示",
+    "view_as_gallery_all": "ギャラリー形式で表示（すべて）",
+    "view_as_gallery_folder": "ギャラリー形式で表示（フォルダ）",
+    "view_as_gallery_image": "ギャラリー形式で表示（画像）",
     "show_list": "リストで表示 (サブウィンドウ)"
   },
   "settings": {

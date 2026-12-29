@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useWindow } from "../hooks/useWindow";
+import { FavoriteFilter } from "../types";
 import { VIRTUAL_PATH_FAVORITES } from "../utils/pathUtils";
 import { useSettingsContext } from "../context/SettingsContext";
 import { useFileSystemContext } from "../context/FileSystemContext";
@@ -47,11 +48,18 @@ export function MenuBar({
   } = useSettingsContext();
 
   const {
-    history, loadDirectory: fsLoadDirectory, openFolderDialog: fsOpenFolderDialog
+    history, loadDirectory: fsLoadDirectory, openFolderDialog: fsOpenFolderDialog,
+    setFavoriteFilter
   } = useFileSystemContext();
 
   const loadFolder = onLoadDirectory || fsLoadDirectory;
   const openFolder = onOpenFolderDialog || fsOpenFolderDialog;
+
+  const openFavoritesGallery = (filter: FavoriteFilter) => {
+    setFavoriteFilter?.(filter);
+    loadFolder(VIRTUAL_PATH_FAVORITES);
+    closeMenu();
+  };
 
   const {
     setIsFavoritesOpen, setIsIntervalDialogOpen, setIsSettingsOpen,
@@ -371,9 +379,16 @@ export function MenuBar({
           </button>
           {activeMenu === "favorites" && (
             <ul className="menu-dropdown">
-              <li onClick={() => { loadFolder(VIRTUAL_PATH_FAVORITES); closeMenu(); }}>
-                {t('favorites.view_as_gallery')}
+              <li onClick={() => openFavoritesGallery("all")}>
+                {t('favorites.view_as_gallery_all')}
               </li>
+              <li onClick={() => openFavoritesGallery("folder")}>
+                {t('favorites.view_as_gallery_folder')}
+              </li>
+              <li onClick={() => openFavoritesGallery("image")}>
+                {t('favorites.view_as_gallery_image')}
+              </li>
+              <li className="separator"></li>
               <li onClick={() => { setIsFavoritesOpen(true); closeMenu(); }}>
                 {t('favorites.show_list')}
               </li>

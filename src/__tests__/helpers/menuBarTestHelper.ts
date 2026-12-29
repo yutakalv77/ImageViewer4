@@ -33,6 +33,10 @@ export const menuTranslations: Record<string, string> = {
   'view_menu.reset_transform': '回転・反転をリセット',
   'view_menu.actual_size': '実際のサイズ（100%）',
   'view_menu.fit_to_window': 'ウィンドウに合わせる',
+  'favorites.view_as_gallery_all': 'ギャラリー形式で表示（すべて）',
+  'favorites.view_as_gallery_folder': 'ギャラリー形式で表示（フォルダ）',
+  'favorites.view_as_gallery_image': 'ギャラリー形式で表示（画像）',
+  'favorites.show_list': 'リストで表示 (サブウィンドウ)',
 };
 
 export const createDefaultMenuBarProps = (overrides?: Record<string, any>) => ({

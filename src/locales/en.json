@@ -134,6 +134,9 @@
     "filter_image": "Images",
     "reveal_hint": "Navigate to this folder",
     "view_as_gallery": "View as Gallery",
+    "view_as_gallery_all": "View as Gallery (All)",
+    "view_as_gallery_folder": "View as Gallery (Folders)",
+    "view_as_gallery_image": "View as Gallery (Images)",
     "show_list": "Manage as List (Sub-window)"
   },
   "settings": {

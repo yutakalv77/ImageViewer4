@@ -46,11 +46,14 @@ vi.mock('../../context/SettingsContext', () => ({
   }),
 }));
 
+const mockSetFavoriteFilter = vi.fn();
+
 vi.mock('../../context/FileSystemContext', () => ({
   useFileSystemContext: () => ({
     history: [],
     loadDirectory: vi.fn(),
     openFolderDialog: vi.fn(),
+    setFavoriteFilter: mockSetFavoriteFilter,
   }),
 }));
 
@@ -252,5 +255,24 @@ describe('MenuBar Navigation & Interactions', () => {
     // 再度クリックすると閉じること
     fireEvent.click(viewButton);
     expect(screen.queryByText('単ページ表示')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['ギャラリー形式で表示（すべて）', 'all'],
+    ['ギャラリー形式で表示（フォルダ）', 'folder'],
+    ['ギャラリー形式で表示（画像）', 'image'],
+  ] as const)('お気に入りメニューの「%s」をクリックするとフィルタ(%s)でギャラリーが開くこと', (label, expectedFilter) => {
+    const onLoadDirectory = vi.fn();
+    render(
+      <div>
+        <MenuBar {...defaultProps} onLoadDirectory={onLoadDirectory} />
+      </div>
+    );
+
+    fireEvent.click(screen.getByText('お気に入り'));
+    fireEvent.click(screen.getByText(label));
+
+    expect(mockSetFavoriteFilter).toHaveBeenCalledWith(expectedFilter);
+    expect(onLoadDirectory).toHaveBeenCalledWith('virtual:favorites');
   });
 });
