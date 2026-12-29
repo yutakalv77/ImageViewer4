@@ -7,6 +7,8 @@ export interface EntryItem {
   size?: number;
   modified?: number; // timestamp (ms)
   created?: number;  // timestamp (ms)
+  is_shortcut?: boolean | null;
+  target_path?: string | null;
 }
 
 export type SortBy = "name" | "created" | "modified" | "size" | "type";

@@ -448,6 +448,8 @@ pub fn list_zip_entries(
             size: None,
             modified: None,
             created: None,
+            is_shortcut: None,
+            target_path: None,
         });
     }
 
@@ -502,6 +504,8 @@ pub fn list_zip_entries(
             size,
             modified,
             created: None,
+            is_shortcut: None,
+            target_path: None,
         });
     }
 

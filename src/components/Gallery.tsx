@@ -20,6 +20,7 @@ import {
   isZipVirtualPath,
   parseZipPath,
   findEntryIndexByPath,
+  getEntryDisplayPath,
   VIRTUAL_PATH_FAVORITES,
 } from "../utils/pathUtils";
 import { isSupportedFavoriteEntry } from "../utils/favoriteUtils";
@@ -302,15 +303,17 @@ export const Gallery = React.memo(function Gallery({
   const isImageEntry = contextMenu ? !contextMenu.entry.is_dir && !contextMenu.entry.is_archive : false;
   const canFavorite = contextMenu ? isSupportedFavoriteEntry(contextMenu.entry, isZipVirtual) : false;
 
+  const favoriteTargetPath = contextMenu ? getEntryDisplayPath(contextMenu.entry) : "";
+
   const menuItems = contextMenu ? [
     { label: t('context_menu.reveal'), onClick: () => handleReveal(contextMenu.entry.path) },
     { label: t('context_menu.copy_path'), onClick: () => copyToClipboard(contextMenu.entry.path) },
     ...(canFavorite ? [{
-      label: isFavorite(contextMenu.entry.path) ? t('context_menu.fav_remove') : t('context_menu.fav_add'),
-      onClick: () => onToggleFavorite(contextMenu.entry.path, contextMenu.entry.is_dir ? "folder" : "image")
+      label: isFavorite(favoriteTargetPath) ? t('context_menu.fav_remove') : t('context_menu.fav_add'),
+      onClick: () => onToggleFavorite(favoriteTargetPath, contextMenu.entry.is_dir ? "folder" : "image")
     }] : []),
     ...(isImageEntry ? [
-      { label: t('context_menu.set_bg'), onClick: () => onUpdateBackground({ path: contextMenu.entry.path }) },
+      { label: t('context_menu.set_bg'), onClick: () => onUpdateBackground({ path: getEntryDisplayPath(contextMenu.entry) }) },
       { label: t('context_menu.show_info'), onClick: () => onShowInfo(contextMenu.entry.path) }
     ] : []),
     ...(!isZipVirtual ? [
@@ -377,7 +380,7 @@ export const Gallery = React.memo(function Gallery({
             index={originalIndex}
             isSelected={originalIndex === selectedIndex}
             isEditing={originalIndex === editingIndex}
-            isFavorite={isFavorite(entry.path)}
+            isFavorite={isFavorite(getEntryDisplayPath(entry))}
             onSelect={handleCardSelect}
             onCardContextMenu={handleCardContextMenu}
             onCardRenameComplete={handleCardRenameComplete}

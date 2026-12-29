@@ -20,7 +20,7 @@ import { formatZoomPercent } from "../utils/zoomPanUtils";
 import { getTransformBadgeText } from "../utils/transformUtils";
 import { useOptionalUIContext } from "../context/UIContext";
 import { useImageTransform } from "../hooks/useImageTransform";
-import { isZipVirtualPath } from "../utils/pathUtils";
+import { getEntryDisplayPath, isZipVirtualPath } from "../utils/pathUtils";
 import { createViewerContextMenuItems } from "../utils/viewerContextMenu";
 import { useViewerShortcuts } from "../hooks/useViewerShortcuts";
 import { useViewerOverlayEvents } from "../hooks/useViewerOverlayEvents";
@@ -309,10 +309,11 @@ export function ImageViewer({
 
   if (!isOpen || !images || images.length === 0 || currentIndex < 0) return null;
 
+  const currentDisplayPath = currentItem ? getEntryDisplayPath(currentItem) : "";
   const isCurrentFavorite =
-    currentItem && isFavorite ? isFavorite(currentItem.path) : false;
+    currentItem && isFavorite ? isFavorite(currentDisplayPath) : false;
   const canToggleFavorite =
-    Boolean(onToggleFavorite && currentItem && !isZipVirtualPath(currentItem.path));
+    Boolean(onToggleFavorite && currentItem && !isZipVirtualPath(currentDisplayPath));
 
   const menuItems = contextMenu
     ? createViewerContextMenuItems({
@@ -323,7 +324,7 @@ export function ImageViewer({
         isFavorite: isCurrentFavorite,
         onToggleFavorite:
           canToggleFavorite && currentItem && onToggleFavorite
-            ? () => onToggleFavorite(currentItem.path, "image")
+            ? () => onToggleFavorite(currentDisplayPath, "image")
             : undefined,
         isZoomed: zoomPan.isZoomed,
         isTransformed,
@@ -381,7 +382,7 @@ export function ImageViewer({
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onToggleFavorite(currentItem.path, "image");
+            onToggleFavorite(currentDisplayPath, "image");
           }}
         >
           {isCurrentFavorite ? "⭐" : "☆"}

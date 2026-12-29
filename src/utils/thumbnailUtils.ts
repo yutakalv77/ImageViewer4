@@ -6,6 +6,8 @@ export function isBrokenLinkError(error: unknown): boolean {
   return (
     msg.includes("File or directory does not exist") ||
     msg.includes("ZIP file does not exist") ||
-    msg.includes("No such file or directory")
+    msg.includes("No such file or directory") ||
+    msg.includes("Shortcut target does not exist") ||
+    msg.includes("Shortcut resolution exceeded maximum depth")
   );
 }

@@ -276,7 +276,7 @@ function App() {
   const handleEntryClick = useCallback((entry: EntryItem) => {
     if (!entry) return;
     if (entry.is_dir || entry.is_archive) {
-      handleLoadDirectory(entry.path);
+      handleLoadDirectory(entry.target_path || entry.path);
     } else {
       const idx = images.findIndex(img => img.path === entry.path);
       if (idx !== -1) {

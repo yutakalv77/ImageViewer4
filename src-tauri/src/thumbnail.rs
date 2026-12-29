@@ -1167,9 +1167,16 @@ pub fn get_or_create_thumbnail(
     let size = max_size.unwrap_or(DEFAULT_THUMBNAIL_MAX_SIZE);
     let cache_dir = get_thumbnail_cache_dir(app)?;
 
+    let resolved_path_buf = if !crate::zip_handler::is_zip_path(path_str) {
+        crate::shortcut::resolve_directory_or_shortcut(Path::new(path_str))?
+    } else {
+        PathBuf::from(path_str)
+    };
+    let resolved_str = resolved_path_buf.to_string_lossy();
+
     // Handle ZIP files and virtual ZIP paths
-    if crate::zip_handler::is_zip_path(path_str) {
-        if let Some((zip_path, inner_path)) = crate::zip_handler::parse_zip_path(path_str) {
+    if crate::zip_handler::is_zip_path(&resolved_str) {
+        if let Some((zip_path, inner_path)) = crate::zip_handler::parse_zip_path(&resolved_str) {
             if !zip_path.exists() {
                 return Err(format!("ZIP file does not exist: {:?}", zip_path));
             }
@@ -1213,9 +1220,9 @@ pub fn get_or_create_thumbnail(
         }
     }
 
-    let p = Path::new(path_str);
+    let p = resolved_path_buf.as_path();
     if !p.exists() {
-        return Err(format!("File or directory does not exist: {}", path_str));
+        return Err(format!("File or directory does not exist: {}", resolved_str));
     }
 
     if p.is_dir() {

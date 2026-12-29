@@ -56,6 +56,13 @@ export function convertFavoriteToEntry(fav: FavoriteEntry): EntryItem {
 }
 
 /**
+ * ショートカットの場合はリンク先の実体パス、通常エントリの場合は自身のパスを返す
+ */
+export function getEntryDisplayPath(entry: Pick<EntryItem, "path" | "target_path">): string {
+  return entry.target_path || entry.path;
+}
+
+/**
  * Physical path utilities
  */
 

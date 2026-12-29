@@ -154,6 +154,15 @@ export const EntryCard = React.memo(function EntryCard({
         )}
         {entry.is_dir && <div className="folder-icon">📁</div>}
         {isArchive && <div className="archive-badge" title="Archive">📦 {archiveLabel}</div>}
+        {entry.is_shortcut && (
+          <div
+            className="shortcut-badge"
+            data-testid="shortcut-badge"
+            title={entry.target_path || t('common.shortcut', { defaultValue: 'ショートカット' })}
+          >
+            🔗
+          </div>
+        )}
         {isFavorite && <div className="favorite-star" title={t('favorites.label')}>⭐</div>}
       </div>
 

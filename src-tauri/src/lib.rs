@@ -22,6 +22,10 @@ pub struct EntryItem {
     pub modified: Option<u64>,
     #[serde(default)]
     pub created: Option<u64>,
+    #[serde(default)]
+    pub is_shortcut: Option<bool>,
+    #[serde(default)]
+    pub target_path: Option<String>,
 }
 
 fn get_entry_metadata(entry: &fs::DirEntry) -> (Option<u64>, Option<u64>, Option<u64>) {
@@ -346,16 +350,23 @@ fn get_image_info_sync(path: String, calculate_colors: bool) -> Result<ImageInfo
         }
     }
 
-    let p = Path::new(&path);
+    let resolved_buf = shortcut::resolve_directory_or_shortcut(Path::new(&path))?;
+    let p = resolved_buf.as_path();
     if !p.is_file() {
         return Err("Not a file".to_string());
     }
 
     let start_time = std::time::Instant::now();
 
-    let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let location = p.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
-    let full_path = path.clone();
+    let name = Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let location = Path::new(&path)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let full_path = resolved_buf.to_string_lossy().to_string();
 
     let img_reader = image::io::Reader::open(p)
         .map_err(|e| e.to_string())?
@@ -480,7 +491,61 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                     size,
                     modified,
                     created,
+                    is_shortcut: None,
+                    target_path: None,
                 });
+            } else if shortcut::is_shortcut_file(&entry_path) {
+                if let Some(kind) = shortcut::classify_shortcut_target(&entry_path) {
+                    let entry_path_str = entry_path.to_string_lossy().to_string();
+                    let (is_dir, is_archive, target_opt) = match kind {
+                        shortcut::ShortcutTargetKind::Directory(t) => (true, Some(false), Some(t)),
+                        shortcut::ShortcutTargetKind::Zip(t) => (false, Some(true), Some(t)),
+                        shortcut::ShortcutTargetKind::Image(t) => (false, Some(false), Some(t)),
+                        shortcut::ShortcutTargetKind::Broken { is_dir } => (is_dir, Some(false), None),
+                    };
+                    let (size, modified, created, thumbnail_path, target_path) = if let Some(ref target) = target_opt {
+                        let (s, m, c) = get_path_metadata(target);
+                        let thumb = if is_dir {
+                            cache_dir.as_deref()
+                                .and_then(|cdir| thumbnail::get_cached_folder_thumbnail_path(cdir, target, m))
+                                .map(|p| p.to_string_lossy().to_string())
+                        } else if is_archive == Some(true) {
+                            cache_dir.as_deref()
+                                .and_then(|cdir| thumbnail::get_cached_thumbnail_path(cdir, target, m, s, thumbnail::DEFAULT_THUMBNAIL_MAX_SIZE))
+                                .map(|p| p.to_string_lossy().to_string())
+                        } else {
+                            let is_svg = target
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .map(|e| e.eq_ignore_ascii_case("svg"))
+                                .unwrap_or(false);
+                            if is_svg {
+                                Some(target.to_string_lossy().to_string())
+                            } else {
+                                cache_dir.as_deref()
+                                    .and_then(|cdir| thumbnail::get_cached_image_thumbnail_path(cdir, target, m, s))
+                                    .map(|p| p.to_string_lossy().to_string())
+                            }
+                        };
+                        (s, m, c, thumb, Some(target.to_string_lossy().to_string()))
+                    } else {
+                        let (s, m, c) = get_entry_metadata(&entry);
+                        (s, m, c, None, None)
+                    };
+
+                    result.push(EntryItem {
+                        name,
+                        path: entry_path_str,
+                        is_dir,
+                        is_archive,
+                        thumbnail_path,
+                        size,
+                        modified,
+                        created,
+                        is_shortcut: Some(true),
+                        target_path,
+                    });
+                }
             } else if zip_handler::is_zip_file(&entry_path) {
                 let (size, modified, created) = get_entry_metadata(&entry);
                 let thumbnail_path = cache_dir.as_deref()
@@ -496,6 +561,8 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                     size,
                     modified,
                     created,
+                    is_shortcut: None,
+                    target_path: None,
                 });
             } else if is_image(&entry_path) {
                 let (size, modified, created) = get_entry_metadata(&entry);
@@ -522,6 +589,8 @@ fn get_directory_entries_sync(app: &tauri::AppHandle, path: String) -> Result<Di
                     size,
                     modified,
                     created,
+                    is_shortcut: None,
+                    target_path: None,
                 });
             }
         }
@@ -589,6 +658,8 @@ fn search_recursive(
                         size,
                         modified,
                         created,
+                        is_shortcut: None,
+                        target_path: None,
                     });
                 }
                 
@@ -726,6 +797,8 @@ async fn search_everything(
                                         size: None,
                                         modified,
                                         created,
+                                        is_shortcut: None,
+                                        target_path: None,
                                     });
                                 }
                             }

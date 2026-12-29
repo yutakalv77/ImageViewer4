@@ -194,6 +194,21 @@ describe("EntryCard component", () => {
       expect(screen.getByText("common.broken_link")).toBeInTheDocument();
     });
   });
+
+  it("ショートカットエントリの場合はリンクバッジが表示されること", () => {
+    const shortcutEntry: EntryItem = {
+      name: "pic.lnk",
+      path: "/photos/pic.lnk",
+      is_dir: false,
+      is_shortcut: true,
+      target_path: "/targets/pic.jpg",
+      thumbnail_path: "/cache/pic_thumb.jpg",
+    };
+
+    render(<EntryCard {...defaultProps} entry={shortcutEntry} />);
+    expect(screen.getByTestId("shortcut-badge")).toHaveTextContent("🔗");
+    expect(screen.getByTestId("shortcut-badge")).toHaveAttribute("title", "/targets/pic.jpg");
+  });
 });
 
 

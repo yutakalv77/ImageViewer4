@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { EntryItem } from "../types";
-import { isZipVirtualPath } from "../utils/pathUtils";
+import { getEntryDisplayPath, isZipVirtualPath } from "../utils/pathUtils";
 
 /**
  * プリロード対象の画像パス一覧を抽出する純粋関数
@@ -19,8 +19,11 @@ export function getPreloadPaths(
   for (let i = start; i <= end; i++) {
     if (i !== currentIndex) {
       const item = images[i];
-      if (item && !isZipVirtualPath(item.path)) {
-        paths.push(item.path);
+      if (item) {
+        const displayPath = getEntryDisplayPath(item);
+        if (!isZipVirtualPath(displayPath)) {
+          paths.push(displayPath);
+        }
       }
     }
   }

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { EntryItem } from "../types";
 import { useImageSource } from "../hooks/useImageSource";
+import { getEntryDisplayPath } from "../utils/pathUtils";
 import {
   ImageTransform,
   buildTransformStyle,
@@ -37,7 +38,8 @@ export function ViewerImageItem({
 }: ViewerImageItemProps) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
-  const { src, isLoading, error } = useImageSource(image.path, retryCount);
+  const displayPath = getEntryDisplayPath(image);
+  const { src, isLoading, error } = useImageSource(displayPath, retryCount);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);

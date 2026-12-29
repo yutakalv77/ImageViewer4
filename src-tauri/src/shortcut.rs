@@ -10,9 +10,17 @@ pub(crate) fn is_shortcut_file(path: &Path) -> bool {
             .unwrap_or(false)
 }
 
-/// Resolves a path if it is a `.lnk` shortcut file, following chained shortcuts up to a safe depth.
-/// Non-shortcut paths are returned as-is.
-pub(crate) fn resolve_directory_or_shortcut(path: &Path) -> Result<PathBuf, String> {
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ShortcutTargetKind {
+    Directory(PathBuf),
+    Zip(PathBuf),
+    Image(PathBuf),
+    Broken { is_dir: bool },
+}
+
+/// Resolves a `.lnk` chain without requiring the final target to exist.
+/// Returns `Ok(target_path)` if all intermediate links were read, or `Err(msg)` if reading failed or depth exceeded.
+fn resolve_shortcut_chain(path: &Path) -> Result<PathBuf, String> {
     const MAX_SHORTCUT_DEPTH: usize = 5;
 
     let mut current = path.to_path_buf();
@@ -23,14 +31,58 @@ pub(crate) fn resolve_directory_or_shortcut(path: &Path) -> Result<PathBuf, Stri
             return Err(format!("Shortcut resolution exceeded maximum depth: {}", path.display()));
         }
         let target = resolve_shortcut_target(&current)?;
-        if !target.exists() {
-            return Err(format!("Shortcut target does not exist: {}", target.display()));
-        }
         current = target;
         depth += 1;
     }
 
     Ok(current)
+}
+
+/// Resolves a path if it is a `.lnk` shortcut file, following chained shortcuts up to a safe depth.
+/// Non-shortcut paths are returned as-is.
+pub(crate) fn resolve_directory_or_shortcut(path: &Path) -> Result<PathBuf, String> {
+    if !is_shortcut_file(path) {
+        return Ok(path.to_path_buf());
+    }
+
+    let target = resolve_shortcut_chain(path)?;
+    if !target.exists() {
+        return Err(format!("Shortcut target does not exist: {}", target.display()));
+    }
+
+    Ok(target)
+}
+
+/// Classifies a `.lnk` shortcut file for directory listing.
+/// Returns `None` for non-supported targets (such as `.txt` or `.exe` files).
+pub(crate) fn classify_shortcut_target(path: &Path) -> Option<ShortcutTargetKind> {
+    if !is_shortcut_file(path) {
+        return None;
+    }
+
+    let target = resolve_shortcut_chain(path).ok()?;
+    if target.exists() {
+        if target.is_dir() {
+            return Some(ShortcutTargetKind::Directory(target));
+        }
+        if crate::zip_handler::is_zip_file(&target) {
+            return Some(ShortcutTargetKind::Zip(target));
+        }
+        if crate::is_image(&target) {
+            return Some(ShortcutTargetKind::Image(target));
+        }
+        return None;
+    }
+
+    // Broken link: include if it looks like an image, archive, or folder (no extension)
+    if crate::is_image(&target) || crate::zip_handler::is_zip_file(&target) {
+        return Some(ShortcutTargetKind::Broken { is_dir: false });
+    }
+    if target.extension().is_none() {
+        return Some(ShortcutTargetKind::Broken { is_dir: true });
+    }
+
+    None
 }
 
 #[cfg(windows)]
@@ -356,5 +408,38 @@ mod tests {
 
         let resolved = resolve_directory_or_shortcut(&lnk2).unwrap();
         assert_eq!(resolved, target_dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_classify_shortcut_target_variants() {
+        let dir = tempdir().unwrap();
+        let sub_dir = dir.path().join("album");
+        let img_file = dir.path().join("photo.jpg");
+        let txt_file = dir.path().join("note.txt");
+        let missing_dir = dir.path().join("missing_album");
+        let missing_img = dir.path().join("missing.png");
+
+        fs::create_dir(&sub_dir).unwrap();
+        fs::write(&img_file, b"").unwrap();
+        fs::write(&txt_file, b"").unwrap();
+
+        let lnk_dir = dir.path().join("dir.lnk");
+        let lnk_img = dir.path().join("img.lnk");
+        let lnk_txt = dir.path().join("txt.lnk");
+        let lnk_broken_dir = dir.path().join("broken_dir.lnk");
+        let lnk_broken_img = dir.path().join("broken_img.lnk");
+
+        create_windows_shortcut(&lnk_dir, &sub_dir);
+        create_windows_shortcut(&lnk_img, &img_file);
+        create_windows_shortcut(&lnk_txt, &txt_file);
+        create_windows_shortcut(&lnk_broken_dir, &missing_dir);
+        create_windows_shortcut(&lnk_broken_img, &missing_img);
+
+        assert_eq!(classify_shortcut_target(&lnk_dir), Some(ShortcutTargetKind::Directory(sub_dir)));
+        assert_eq!(classify_shortcut_target(&lnk_img), Some(ShortcutTargetKind::Image(img_file)));
+        assert_eq!(classify_shortcut_target(&lnk_txt), None);
+        assert_eq!(classify_shortcut_target(&lnk_broken_dir), Some(ShortcutTargetKind::Broken { is_dir: true }));
+        assert_eq!(classify_shortcut_target(&lnk_broken_img), Some(ShortcutTargetKind::Broken { is_dir: false }));
     }
 }

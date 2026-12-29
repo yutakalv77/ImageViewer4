@@ -7,6 +7,8 @@ describe("thumbnailUtils", () => {
       expect(isBrokenLinkError("File or directory does not exist: C:\\missing")).toBe(true);
       expect(isBrokenLinkError(new Error("ZIP file does not exist"))).toBe(true);
       expect(isBrokenLinkError("No such file or directory")).toBe(true);
+      expect(isBrokenLinkError("Shortcut target does not exist: C:\\missing")).toBe(true);
+      expect(isBrokenLinkError("Shortcut resolution exceeded maximum depth: C:\\loop.lnk")).toBe(true);
     });
 
     it("空フォルダなどリンク切れ以外のエラーはfalseを返すこと", () => {

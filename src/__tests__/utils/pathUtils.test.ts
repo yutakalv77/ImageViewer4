@@ -11,6 +11,7 @@ import {
   getParentPath,
   isParentOf,
   findEntryIndexByPath,
+  getEntryDisplayPath,
 } from '../../utils/pathUtils';
 
 describe('pathUtils - ZIP path utilities', () => {
@@ -165,6 +166,14 @@ describe('pathUtils - getBreadcrumbs', () => {
       { name: 'chapter1', path: 'C:\\comics\\vol1.zip::chapter1' },
       { name: 'page01.jpg', path: 'C:\\comics\\vol1.zip::chapter1/page01.jpg' },
     ]);
+  });
+});
+
+describe('pathUtils - getEntryDisplayPath', () => {
+  it('target_pathがある場合はtarget_pathを返し、ない場合はpathを返すこと', () => {
+    expect(getEntryDisplayPath({ path: 'C:\\a.lnk', target_path: 'C:\\target.jpg' })).toBe('C:\\target.jpg');
+    expect(getEntryDisplayPath({ path: 'C:\\a.lnk', target_path: null })).toBe('C:\\a.lnk');
+    expect(getEntryDisplayPath({ path: 'C:\\normal.jpg' })).toBe('C:\\normal.jpg');
   });
 });
 
